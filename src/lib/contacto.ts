@@ -10,7 +10,7 @@
  */
 
 export const MENSAJE_CONTACTO_BLOQUEADO =
-  "No se pueden compartir números de teléfono ni WhatsApp por acá. Coordiná todo por el chat de ServiRed: así queda registro de lo que acuerdan y el trabajo queda cubierto.";
+  "No se pueden compartir números de teléfono ni WhatsApp por acá. Consultá y coordiná por el chat de ServiRed.";
 
 /** Con 8 cifras seguidas ya es un teléfono: el más corto con característica tiene 10, y "15" + número local, 9. */
 const MIN_CIFRAS = 8;

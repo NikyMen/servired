@@ -53,6 +53,11 @@ export const TarjetaPresupuesto = forwardRef<HTMLElement, {
         <span>{hora}</span>
       </div>
       {responde && (
+        <p className="mx-4 mb-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-medium text-blue-900">
+          El oferente te envió un presupuesto. Para confirmar el inicio del trabajo, presioná <b>Aceptar</b> 👇
+        </p>
+      )}
+      {responde && (
         <div className="grid grid-cols-[1fr_1.4fr] gap-2 px-4 pb-4">
           <button type="button" onClick={onRechazar} className="min-h-11 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300 transition-colors hover:bg-slate-50">Rechazar</button>
           <button type="button" onClick={onAceptar} className="min-h-11 rounded-xl bg-cliente px-3 text-sm font-semibold text-white transition-colors hover:bg-cliente-dark">Aceptar</button>

@@ -10,6 +10,7 @@ import { rotuloAnios, slugify } from "@/lib/format";
 import { resolverLocalidad, zonaDe } from "@/lib/localidades";
 import { leerZona } from "@/lib/geo";
 import { notificar } from "@/lib/notificaciones";
+import { crearCredencial } from "@/lib/matriculas";
 
 function value(form: FormData, key: string) { return String(form.get(key) ?? "").trim(); }
 
@@ -60,6 +61,12 @@ export async function POST(req: NextRequest) {
   const lecturaMuestras = leerMuestrasAlta(form.get("muestras"), UPLOAD_URL);
   if ("error" in lecturaMuestras) return NextResponse.json({ error: lecturaMuestras.error }, { status: 422 });
   const muestras = lecturaMuestras.muestras;
+  // Matrícula: opcional. Si viene, nace como credencial pendiente de revisión.
+  const matriculaArchivo = form.get("matricula_archivo");
+  const matricula = matriculaArchivo instanceof File && matriculaArchivo.size > 0 ? matriculaArchivo : null;
+  const matriculaNumero = value(form, "matriculaNumero");
+  if (matricula && (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(matricula.type) || matricula.size > 8 * 1024 * 1024)) return NextResponse.json({ error: "La matrícula tiene que ser una foto (JPG, PNG o WEBP) o un PDF de hasta 8 MB." }, { status: 422 });
+  if (matriculaNumero.length > 60) return NextResponse.json({ error: "El número de matrícula puede tener hasta 60 caracteres." }, { status: 422 });
 
   const avatar = form.get("avatar");
   const hasNewAvatar = avatar instanceof File && avatar.size > 0;
@@ -101,7 +108,7 @@ export async function POST(req: NextRequest) {
     savedDocuments.push({ kind: "dni_back", ...(await saveKycDocument(dniBack, "image")) });
     savedDocuments.push({ kind: "identity_video", ...(await saveKycDocument(identityVideo, "video")) });
 
-    await prisma.$transaction(async (tx) => {
+    const professionalId = await prisma.$transaction(async (tx) => {
       const kyc = await tx.kycCase.upsert({
         where: { userId: session.id },
         create: { userId: session.id, status: "pending", legalName, phone, birthDate, address, country, province, locality, cuilEncrypted: encryptKyc(cuil), cuilHash: lookupKyc(cuil), dniEncrypted: encryptKyc(dni), dniHash: lookupKyc(dni), profilePhotoConfirmed: true, videoChallenge, videoChallengeExpiresAt: challengeExpiresAt, submittedAt: new Date() },
@@ -147,8 +154,15 @@ export async function POST(req: NextRequest) {
         url: "/pro",
         groupKey: `kyc:${kyc.id}`,
       });
+      return professional.id;
     });
     committed = true;
+    /* Fuera de la transacción: guarda un archivo cifrado. Si falla, el alta
+       igual queda enviada y la puede subir desde Mi perfil. */
+    if (matricula) {
+      const creada = await crearCredencial(professionalId, { kind: "matricula", number: matriculaNumero || null }, matricula).catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+      if ("error" in creada) console.error("[onboarding] matrícula", creada.error);
+    }
     await Promise.all(previousCase?.documents.map((document) => removeKycDocument(document.filename)) ?? []);
     return NextResponse.json({ ok: true, status: "pending" });
   } catch (error) {

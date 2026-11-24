@@ -120,3 +120,12 @@ test("años de experiencia: 'de profesión' para profesionales, 'en el oficio' p
   assert.equal(rotuloAnios("profesional"), "Años de profesión");
   assert.equal(rotuloAnios("oficio"), "Años en el oficio");
 });
+
+test("pistas: el globito explica el botón de la franja", () => {
+  assert.match(estadoAcuerdo(null, "profesional", AHORA).franja!.pista!, /Enviá tu presupuesto para que te confirmen el inicio del trabajo/);
+  const pendiente = acuerdo("requested", [propuesta("pending")]);
+  assert.match(estadoAcuerdo(pendiente, "cliente", AHORA).franja!.pista!, /te envió un presupuesto/);
+  assert.equal(estadoAcuerdo(pendiente, "profesional", AHORA).franja!.pista, undefined);
+  const enCurso = acuerdo("in_progress", [propuesta("accepted")], { mercadoPagoAvailable: true });
+  assert.match(estadoAcuerdo(enCurso, "profesional", AHORA).franja!.pista!, /Cuando termines el trabajo, presioná acá/);
+});

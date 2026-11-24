@@ -12,7 +12,7 @@ export function AvisoTelefono({ texto, className = "" }: { texto: string; classN
   return (
     <p role="alert" className={`flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 ${className}`}>
       <span aria-hidden>🚫</span>
-      <span>{MENSAJE_CONTACTO_BLOQUEADO} Borrá el número para poder enviar.</span>
+      <span>{MENSAJE_CONTACTO_BLOQUEADO}</span>
     </p>
   );
 }

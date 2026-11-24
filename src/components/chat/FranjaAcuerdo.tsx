@@ -21,10 +21,12 @@ const BOTON: Record<Franja["tono"], string> = {
 /**
  * Debajo del encabezado del hilo: en qué va el acuerdo y, si te toca hacer
  * algo, el botón para hacerlo. Reemplaza al puntito rojo del maletín.
+ * Con pista, un globito con flecha al botón explica qué pasa al tocarlo.
  */
 export function FranjaAcuerdo({ franja, onAccion, ocupado = false }: { franja: Franja; onAccion: (accion: AccionFranja) => void; ocupado?: boolean }) {
   return (
-    <div role="status" className={`z-10 flex shrink-0 items-center gap-3 border-b px-3 py-2.5 sm:px-4 ${FONDO[franja.tono]}`}>
+    <div role="status" className={`z-10 shrink-0 border-b px-3 py-2.5 sm:px-4 ${FONDO[franja.tono]}`}>
+      <div className="flex items-center gap-3">
       <div className="min-w-0 flex-1 leading-tight">
         <p className="text-sm font-semibold">{franja.titulo}</p>
         {franja.detalle && <p className="mt-0.5 text-xs opacity-80">{franja.detalle}</p>}
@@ -44,6 +46,16 @@ export function FranjaAcuerdo({ franja, onAccion, ocupado = false }: { franja: F
           {franja.accion === "pagar" && <MercadoPagoIcon width={18} height={18} />}
           {ocupado && franja.accion === "pagar" ? "Abriendo…" : franja.boton}
         </button>
+      )}
+      </div>
+      {franja.accion && franja.boton && franja.pista && (
+        <div className="mt-2 flex justify-end">
+          <p className="relative max-w-xs rounded-xl bg-white px-3 py-2 text-xs font-medium leading-snug text-slate-700 shadow-sm ring-1 ring-black/5">
+            <span aria-hidden className="absolute -top-1.5 right-6 size-3 rotate-45 bg-white ring-1 ring-black/5 [clip-path:polygon(0_0,100%_0,0_100%)]" />
+            <span aria-hidden className="mr-1 inline-block animate-bounce">👆</span>
+            {franja.pista}
+          </p>
+        </div>
       )}
     </div>
   );

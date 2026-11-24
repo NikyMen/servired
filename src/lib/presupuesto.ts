@@ -44,6 +44,9 @@ export type Franja = {
   boton?: string;
   /** 0–100: la barra del plazo, solo con el trabajo en curso. */
   progreso?: number;
+  /** Globito con flecha al botón: qué pasa si lo tocás. Mucha gente se queda
+   *  escribiendo en el chat sin mirar las opciones. */
+  pista?: string;
 };
 
 export type EstadoAcuerdo = {
@@ -83,13 +86,15 @@ const AMBAR = "text-amber-700";
 const VERDE = "text-emerald-700";
 const ROJO = "text-red-600";
 
+const PISTA_ENVIAR = "Enviá tu presupuesto para que te confirmen el inicio del trabajo.";
+
 export function estadoAcuerdo(acuerdo: AcuerdoVista | null, viewer: Viewer, ahora = new Date()): EstadoAcuerdo {
   const pro = viewer === "profesional";
   if (!acuerdo) {
     return {
       label: "Sin presupuesto todavía",
       tono: "text-slate-400",
-      franja: pro ? { tono: "slate", titulo: "¿Ya sabés cuánto sale?", detalle: "Mandale el presupuesto por acá.", accion: "nuevo", boton: "Enviar presupuesto" } : null,
+      franja: pro ? { tono: "slate", titulo: "¿Ya sabés cuánto sale?", detalle: "Mandale el presupuesto por acá.", accion: "nuevo", boton: "Enviar presupuesto", pista: PISTA_ENVIAR } : null,
     };
   }
 
@@ -100,23 +105,23 @@ export function estadoAcuerdo(acuerdo: AcuerdoVista | null, viewer: Viewer, ahor
         const vence = `vence el ${fechaCorta(pendiente.expiresAt)}`;
         return pro
           ? { label: "Presupuesto enviado · esperando respuesta", tono: AMBAR, franja: { tono: "slate", titulo: "Esperando que responda", detalle: `${vence[0].toUpperCase()}${vence.slice(1)} si no contesta.` } }
-          : { label: `Te mandó un presupuesto · ${ars(pendiente.amount)}`, tono: AMBAR, franja: { tono: "amber", titulo: `Presupuesto de ${ars(pendiente.amount)}`, detalle: `${pendiente.estimatedDays ? `${dias(pendiente.estimatedDays)} de trabajo · ` : ""}${vence}`, accion: "ver", boton: "Ver" } };
+          : { label: `Te mandó un presupuesto · ${ars(pendiente.amount)}`, tono: AMBAR, franja: { tono: "amber", titulo: `Presupuesto de ${ars(pendiente.amount)}`, detalle: `${pendiente.estimatedDays ? `${dias(pendiente.estimatedDays)} de trabajo · ` : ""}${vence}`, accion: "ver", boton: "Ver", pista: "El oferente te envió un presupuesto. Para confirmar el trabajo, tocá Ver y aceptalo." } };
       }
       const ultima = acuerdo.proposals[0];
       const estado = ultima ? estadoPropuesta(ultima, ahora) : null;
       if (estado === "rechazado") {
         return pro
-          ? { label: "Presupuesto rechazado", tono: GRIS, franja: { tono: "slate", titulo: "Rechazó el presupuesto", detalle: "Podés mandarle otro.", accion: "nuevo", boton: "Mandar otro" } }
+          ? { label: "Presupuesto rechazado", tono: GRIS, franja: { tono: "slate", titulo: "Rechazó el presupuesto", detalle: "Podés mandarle otro.", accion: "nuevo", boton: "Mandar otro", pista: PISTA_ENVIAR } }
           : { label: "Presupuesto rechazado", tono: GRIS, franja: { tono: "slate", titulo: "Rechazaste el presupuesto", detalle: "Te puede mandar uno nuevo." } };
       }
       if (estado === "vencido") {
         return pro
-          ? { label: "El presupuesto venció", tono: GRIS, franja: { tono: "slate", titulo: "Venció sin respuesta", detalle: "Podés mandarle otro.", accion: "nuevo", boton: "Mandar otro" } }
+          ? { label: "El presupuesto venció", tono: GRIS, franja: { tono: "slate", titulo: "Venció sin respuesta", detalle: "Podés mandarle otro.", accion: "nuevo", boton: "Mandar otro", pista: PISTA_ENVIAR } }
           : { label: "El presupuesto venció", tono: GRIS, franja: { tono: "slate", titulo: "El presupuesto venció", detalle: "Pedile uno nuevo por el chat." } };
       }
       // Pedido viejo (📋) sin ningún presupuesto todavía.
       return pro
-        ? { label: "Te pidieron un presupuesto", tono: AMBAR, franja: { tono: "slate", titulo: "Te pidieron un presupuesto", detalle: "Mandale cuánto sale por acá.", accion: "nuevo", boton: "Enviar presupuesto" } }
+        ? { label: "Te pidieron un presupuesto", tono: AMBAR, franja: { tono: "slate", titulo: "Te pidieron un presupuesto", detalle: "Mandale cuánto sale por acá.", accion: "nuevo", boton: "Enviar presupuesto", pista: PISTA_ENVIAR } }
         : { label: "Esperando el presupuesto", tono: GRIS, franja: null };
     }
     case "in_progress": {
@@ -127,7 +132,7 @@ export function estadoAcuerdo(acuerdo: AcuerdoVista | null, viewer: Viewer, ahor
       return {
         label: plazo ? `Trabajo en curso · día ${plazo.elapsedDays} de ${plazo.totalDays}${plazo.overdue ? " · pasó el plazo" : ""}` : "Trabajo en curso",
         tono: plazo?.overdue ? ROJO : VERDE,
-        franja: !pro ? base : acuerdo.mercadoPagoAvailable || acuerdo.transferenciaAvailable ? { ...base, accion: "terminar", boton: "Terminé" } : { ...base, accion: "vincular", boton: "Cómo cobro", detalle: "Vinculá Mercado Pago o cargá tu CVU o alias para cerrar y cobrar." },
+        franja: !pro ? base : acuerdo.mercadoPagoAvailable || acuerdo.transferenciaAvailable ? { ...base, accion: "terminar", boton: "Terminé", pista: "Cuando termines el trabajo, presioná acá para cobrarlo." } : { ...base, accion: "vincular", boton: "Cómo cobro", detalle: "Vinculá Mercado Pago o cargá tu CVU o alias para cerrar y cobrar.", pista: "Cargá cómo cobrás para poder cerrar el trabajo." },
       };
     }
     case "finished": {
@@ -135,19 +140,19 @@ export function estadoAcuerdo(acuerdo: AcuerdoVista | null, viewer: Viewer, ahor
       const label = "Trabajo terminado · falta el pago";
       if (pro) return { label, tono: AMBAR, franja: { tono: "slate", titulo: "Esperando el pago", detalle: `Total ${total}` } };
       // Con transferencia se abre el panel, que muestra los datos y (si está) también Mercado Pago.
-      if (acuerdo.transferenciaAvailable) return { label, tono: AMBAR, franja: { tono: acuerdo.mercadoPagoAvailable ? "mp" : "blue", titulo: `Total ${total}`, detalle: acuerdo.mercadoPagoAvailable ? "Pagá con Mercado Pago o por transferencia." : "Transferile y cargá el comprobante.", accion: "panel", boton: "Pagar" } };
+      if (acuerdo.transferenciaAvailable) return { label, tono: AMBAR, franja: { tono: acuerdo.mercadoPagoAvailable ? "mp" : "blue", titulo: `Total ${total}`, detalle: acuerdo.mercadoPagoAvailable ? "Pagá con Mercado Pago o por transferencia." : "Transferile y cargá el comprobante.", accion: "panel", boton: "Pagar", pista: "El trabajo está terminado. Presioná acá para pagarlo." } };
       return acuerdo.mercadoPagoAvailable
-        ? { label, tono: AMBAR, franja: { tono: "mp", titulo: `Total ${total}`, detalle: "El trabajo está terminado.", accion: "pagar", boton: "Pagar" } }
+        ? { label, tono: AMBAR, franja: { tono: "mp", titulo: `Total ${total}`, detalle: "El trabajo está terminado.", accion: "pagar", boton: "Pagar", pista: "Presioná acá para pagar el trabajo." } }
         : { label, tono: AMBAR, franja: { tono: "slate", titulo: `Total ${total}`, detalle: "El oferente tiene que cargar cómo cobrar." } };
     }
     case "payment_reported":
       return pro
-        ? { label: "Transferencia informada", tono: AMBAR, franja: { tono: "amber", titulo: "Te informaron una transferencia", detalle: "Fijate en tu cuenta y confirmá que llegó.", accion: "panel", boton: "Revisar" } }
+        ? { label: "Transferencia informada", tono: AMBAR, franja: { tono: "amber", titulo: "Te informaron una transferencia", detalle: "Fijate en tu cuenta y confirmá que llegó.", accion: "panel", boton: "Revisar", pista: "Cuando veas la plata en tu cuenta, confirmalo acá." } }
         : { label: "Transferencia informada", tono: AMBAR, franja: { tono: "slate", titulo: "Transferencia informada", detalle: "Esperando que confirme que le llegó." } };
     case "paid_awaiting_review":
       return pro
         ? { label: "Pagado · falta la calificación", tono: VERDE, franja: { tono: "blue", titulo: "Pagado", detalle: "Falta que te califique." } }
-        : { label: "Pagado · falta la calificación", tono: VERDE, franja: { tono: "blue", titulo: "¿Cómo fue el trabajo?", detalle: "Calificalo para cerrar.", accion: "calificar", boton: "Calificar" } };
+        : { label: "Pagado · falta la calificación", tono: VERDE, franja: { tono: "blue", titulo: "¿Cómo fue el trabajo?", detalle: "Calificalo para cerrar.", accion: "calificar", boton: "Calificar", pista: "Calificá el trabajo para cerrarlo." } };
     default:
       return { label: "Acuerdo", tono: GRIS, franja: null };
   }
