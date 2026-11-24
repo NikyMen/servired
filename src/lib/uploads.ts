@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { achicarFoto } from "@/lib/achicar-foto";
 
 /**
  * Guardado de archivos subidos.
@@ -92,10 +93,12 @@ export async function saveUpload(
     );
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-  if (!MAGIC[type](buffer)) {
+  const original = Buffer.from(await file.arrayBuffer());
+  if (!MAGIC[type](original)) {
     throw new UploadError("El archivo no coincide con su formato. Probá con otro.", 415);
   }
+  // Las fotos de celular se guardan achicadas (ver achicar-foto.ts).
+  const buffer = await achicarFoto(original, type);
 
   // Nombre random: nada del nombre original toca el disco, así que no hay
   // forma de escaparse del directorio con "../" ni de pisar un archivo ajeno.
@@ -114,7 +117,7 @@ export async function saveUpload(
     // El nombre original solo se guarda para mostrarlo; se recorta y se limpia.
     name: sanitizeName(file.name) || `archivo.${ext}`,
     type,
-    size: file.size,
+    size: buffer.length,
   };
 }
 

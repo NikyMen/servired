@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageIcon, PlusIcon, TrashIcon, XIcon } from "@/components/icons";
 import { DESCRIPCION_MUESTRA_MAX, MAX_FOTOS_MUESTRA, MAX_MUESTRAS_ALTA, TITULO_MUESTRA, type MuestraAlta } from "@/lib/muestras-alta";
+import { fotoChica } from "@/lib/imagen";
 
 const TIPOS = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -69,7 +70,7 @@ export function MuestrasAlta({ muestras, onChange, onEnCurso }: { muestras: Mues
     </div>
 
     {muestras.length > 0 && <ul className="grid gap-3 sm:grid-cols-2">{muestras.map((muestra, i) => <li key={`${muestra.urls[0]}-${i}`} className="flex gap-3 rounded-2xl bg-white/80 p-3 ring-1 ring-slate-200">
-      <img src={muestra.urls[0]} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+      <img src={fotoChica(muestra.urls[0], 128)} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
       <div className="min-w-0 flex-1"><p className="truncate font-semibold text-slate-900">{muestra.title}</p><p className="text-xs text-slate-500">{muestra.urls.length} foto{muestra.urls.length === 1 ? "" : "s"}</p>{muestra.description && <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">{muestra.description}</p>}</div>
       <button type="button" onClick={() => onChange(muestras.filter((_, j) => j !== i))} aria-label={`Quitar la muestra ${muestra.title}`} className="grid size-10 shrink-0 place-items-center rounded-xl text-red-600 hover:bg-red-50"><TrashIcon width={18} height={18} /></button>
     </li>)}</ul>}
@@ -78,7 +79,7 @@ export function MuestrasAlta({ muestras, onChange, onEnCurso }: { muestras: Mues
       <p className="text-sm font-semibold text-slate-800">{muestras.length ? "Agregar otra muestra" : "Nueva muestra"}</p>
       <input ref={input} type="file" accept={TIPOS.join(",")} multiple className="hidden" onChange={(e) => void elegir(e.target.files)} />
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-        {urls.map((url) => <div key={url} className="relative"><img src={url} alt="" className="aspect-square w-full rounded-xl object-cover" /><button type="button" onClick={() => quitarFoto(url)} aria-label="Quitar foto" className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"><XIcon width={14} height={14} /></button></div>)}
+        {urls.map((url) => <div key={url} className="relative"><img src={fotoChica(url, 384)} alt="" className="aspect-square w-full rounded-xl object-cover" /><button type="button" onClick={() => quitarFoto(url)} aria-label="Quitar foto" className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"><XIcon width={14} height={14} /></button></div>)}
         {Array.from({ length: subiendo }).map((_, i) => <div key={`subiendo-${i}`} className="grid aspect-square w-full animate-pulse place-items-center rounded-xl bg-slate-200 text-[11px] text-slate-500">Subiendo…</div>)}
         {urls.length + subiendo < MAX_FOTOS_MUESTRA && <button type="button" onClick={() => input.current?.click()} className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-white/70 text-xs text-slate-500 hover:bg-white"><ImageIcon width={22} height={22} />{urls.length ? "Más fotos" : "Elegir fotos"}</button>}
       </div>

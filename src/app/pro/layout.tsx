@@ -28,7 +28,7 @@ export default async function ProLayout({
       <NoLeidosProvider mode="pro" activo={!!user?.professionalId}>
         <Header mode="pro" user={user} />
         {/* pb extra en móvil: deja lugar a la barra de pestañas inferior */}
-        <main className="animate-page-in mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
           {children}
         </main>
         <Footer mode="pro" soporte={soporte} />

@@ -15,6 +15,7 @@ import { HojaPresupuesto } from "@/components/chat/HojaPresupuesto";
 import { TarjetaPresupuesto } from "@/components/chat/TarjetaPresupuesto";
 import { type AccionFranja, type PropuestaVista, ars, dias, esAvisoDelAcuerdo, esMensajeDePresupuesto, estadoAcuerdo, fechaCorta, motivoSinPresupuesto, propuestaPendiente } from "@/lib/presupuesto";
 import { DenunciarConversacion } from "@/components/DenunciarConversacion";
+import { fotoChica } from "@/lib/imagen";
 
 export type ChatMessage = {
   id: string;
@@ -178,12 +179,20 @@ export function Chat({
 
   // Trae los mensajes del hilo. Lo usa el poll y, después de cada acción del
   // acuerdo, el chat: así el aviso (✅, ❌…) aparece sin esperar 5 segundos.
+  // Última respuesta de cada hilo, tal cual llegó. Si el poll trae lo mismo
+  // no se toca el estado: antes cada 5 segundos se volvía a dibujar el chat
+  // entero (todas las burbujas) aunque no hubiera nada nuevo, y en un celular
+  // eso se notaba como tirones al escribir o al hacer scroll.
+  const ultimaRespuesta = useRef<Record<string, string>>({});
   const traerMensajes = useCallback(async (id: string, sigue: () => boolean = () => true) => {
     try {
       const res = await fetch(`/api/conversaciones/${id}/mensajes`, { cache: "no-store" });
       if (!res.ok || !sigue()) return;
-      const data = (await res.json()) as { messages: ChatMessage[] };
-      if (sigue()) setById((prev) => ({ ...prev, [id]: data.messages }));
+      const texto = await res.text();
+      if (!sigue() || ultimaRespuesta.current[id] === texto) return;
+      ultimaRespuesta.current[id] = texto;
+      const data = JSON.parse(texto) as { messages: ChatMessage[] };
+      setById((prev) => ({ ...prev, [id]: data.messages }));
     } catch {
       // Se cayó la red un segundo: el próximo tick reintenta solo.
     }
@@ -967,9 +976,11 @@ function Attachment({ message: m, own }: { message: ChatMessage; own: boolean })
     return (
       <a href={m.attachmentUrl!} target="_blank" rel="noopener noreferrer" className="mb-1.5 block">
         {/* <img> y no next/image: son archivos que suben los usuarios, sin
-            dimensiones conocidas y sin necesidad de optimización. */}
+            dimensiones conocidas. Se muestra achicada (fotoChica); el enlace
+            abre la original. */}
         <img
-          src={m.attachmentUrl!}
+          src={fotoChica(m.attachmentUrl!, 640)}
+          loading="lazy"
           alt={m.attachmentName ?? "Imagen adjunta"}
           className="max-h-60 w-auto max-w-full rounded-xl object-cover"
           decoding="async"

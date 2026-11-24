@@ -12,6 +12,7 @@ import { MapView } from "@/components/MapView";
 import { RADIO_ZONA_M } from "@/lib/geo";
 import { MuestraTrabajos } from "@/components/MuestraTrabajos";
 import { CompartirPerfil } from "@/components/CompartirPerfil";
+import { fotoChica } from "@/lib/imagen";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,7 @@ export default async function ProfesionalPage({
         {/* Portada: si no subió ninguna, un degradé del color de su lado. */}
         <div className="relative h-32 sm:h-44">
           {pro.coverUrl ? (
-            <img src={pro.coverUrl} alt="" className="size-full object-cover" />
+            <img src={fotoChica(pro.coverUrl, 1080)} alt="" className="size-full object-cover" />
           ) : (
             <div className="size-full bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-600" />
           )}
@@ -225,7 +226,7 @@ export default async function ProfesionalPage({
                           {opinion.comment && <p className="text-sm leading-5 text-slate-700">“{opinion.comment}”</p>}
                           {opinion.imageUrl && (
                             <a href={opinion.imageUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block">
-                              <img src={opinion.imageUrl} alt={`Foto del trabajo que subió ${booking.user.name ?? booking.clientName}`} loading="lazy" className="max-h-56 w-full rounded-lg object-cover" />
+                              <img src={fotoChica(opinion.imageUrl, 640)} decoding="async" alt={`Foto del trabajo que subió ${booking.user.name ?? booking.clientName}`} loading="lazy" className="max-h-56 w-full rounded-lg object-cover" />
                             </a>
                           )}
                           <p className="mt-1.5 text-[11px] text-slate-400">{formatDate(opinion.createdAt)}</p>

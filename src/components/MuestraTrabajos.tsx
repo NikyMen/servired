@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeftIcon, ImageIcon, XIcon } from "@/components/icons";
 import { DenunciarImagen } from "@/components/DenunciarImagen";
+import { fotoChica } from "@/lib/imagen";
 
 type Muestra = {
   id: string;
@@ -36,7 +37,7 @@ export function MuestraTrabajos({ muestras, puedeDenunciar, volverA }: { muestra
               className="glass glass-thin group block h-full w-full overflow-hidden rounded-2xl text-left transition-shadow hover:shadow-lg focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
               <span className="relative block aspect-[4/3] overflow-hidden bg-slate-200">
-                <img src={muestra.images[0].url} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                <img src={fotoChica(muestra.images[0].url, 640)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                 {muestra.images.length > 1 && (
                   <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
                     <ImageIcon width={12} height={12} />
@@ -118,7 +119,7 @@ function Visor({ muestra, foto, onFoto, onCerrar, puedeDenunciar, volverA }: { m
         }}
       >
         <div className="relative max-h-full">
-          <img key={imagen.id} src={imagen.url} alt={`${muestra.title} ${foto + 1}`} className="max-h-[calc(100dvh-13rem)] max-w-full rounded-lg object-contain" />
+          <img key={imagen.id} src={fotoChica(imagen.url, 1080)} alt={`${muestra.title} ${foto + 1}`} className="max-h-[calc(100dvh-13rem)] max-w-full rounded-lg object-contain" />
         </div>
         {total > 1 && (
           <>
@@ -146,7 +147,7 @@ function Visor({ muestra, foto, onFoto, onCerrar, puedeDenunciar, volverA }: { m
           <div className="flex justify-center gap-1.5 overflow-x-auto pb-1">
             {muestra.images.map((img, i) => (
               <button key={img.id} type="button" onClick={() => onFoto(i)} aria-label={`Ver foto ${i + 1}`} aria-current={i === foto} className={`size-12 shrink-0 overflow-hidden rounded-lg ring-2 transition ${i === foto ? "ring-white" : "opacity-60 ring-transparent hover:opacity-100"}`}>
-                <img src={img.url} alt="" className="h-full w-full object-cover" />
+                <img src={fotoChica(img.url, 128)} alt="" loading="lazy" className="h-full w-full object-cover" />
               </button>
             ))}
           </div>

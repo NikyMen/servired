@@ -127,15 +127,20 @@ export function NoLeidosProvider({
       }
 
       previo.current = nuevo;
-      setPorConversacion(nuevo);
+      /* Si el poll trae lo mismo que ya había, se devuelve el estado anterior:
+         así React no vuelve a dibujar el encabezado, la barra de abajo y el
+         chat cada 12 segundos por nada. */
+      setPorConversacion((actual) => (igual(actual, nuevo) ? actual : nuevo));
       // "Marcar leído" no lo trae: se conserva lo último que dijo el poll.
       if (datos.otroModo) {
         previoOtro.current = datos.otroModo.total;
-        setOtroModo(datos.otroModo);
+        const otro = datos.otroModo;
+        setOtroModo((actual) => (igual(actual, otro) ? actual : otro));
       }
       if (datos.avisos) {
         previoAvisos.current = datos.avisos.total;
-        setAvisos(datos.avisos.items);
+        const items = datos.avisos.items;
+        setAvisos((actual) => (igual(actual, items) ? actual : items));
         setAvisosSinLeer(datos.avisos.total);
       }
     },
@@ -307,4 +312,9 @@ export function NoLeidosBadge({
       </span>
     </span>
   );
+}
+
+/** Igualdad por contenido de lo que trae el poll (objetos chicos de JSON). */
+function igual(a: unknown, b: unknown) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }

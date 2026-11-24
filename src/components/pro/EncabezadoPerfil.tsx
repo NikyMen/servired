@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImageIcon, PencilIcon } from "@/components/icons";
 import { initials } from "@/lib/format";
+import { fotoChica } from "@/lib/imagen";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 
@@ -74,7 +75,7 @@ export function EncabezadoPerfil({
       {/* Portada */}
       <div className="relative h-32 sm:h-44">
         {coverUrl ? (
-          <img src={coverUrl} alt="" className="size-full object-cover" />
+          <img src={fotoChica(coverUrl, 1080)} alt="" className="size-full object-cover" />
         ) : (
           <div className="size-full bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-600" />
         )}
@@ -103,7 +104,7 @@ export function EncabezadoPerfil({
             style={{ backgroundColor: avatarColor }}
           >
             {avatarUrl ? (
-              <img src={avatarUrl} alt="" className="size-full object-cover" />
+              <img src={fotoChica(avatarUrl, 256)} alt="" className="size-full object-cover" />
             ) : (
               <span className="text-2xl font-semibold">{initials(name)}</span>
             )}

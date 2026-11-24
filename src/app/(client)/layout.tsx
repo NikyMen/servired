@@ -39,7 +39,7 @@ export default async function ClientLayout({
         <UbicacionEnVivo activo={!!user && !alta}>
           <Header mode="cliente" user={user} />
           {/* pb extra en móvil: deja lugar a la barra de pestañas inferior */}
-          <main className="animate-page-in mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
             {children}
           </main>
           {/* Las 3 placas de cada costado. Van acá y no en la portada porque

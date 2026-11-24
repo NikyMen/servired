@@ -1,5 +1,6 @@
-/* Fuente de marca (degrada a system-ui sin conexión) */
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap");
+/* La fuente de marca (Poppins) la sirve next/font desde el layout raíz:
+   sale del mismo dominio, precargada y sin el @import a Google que frenaba
+   el primer pintado. --font-poppins lo define ese loader. */
 @import "leaflet/dist/leaflet.css";
 @import "tailwindcss";
 
@@ -38,7 +39,7 @@
   --color-pro-bg2: #f2fcf7;
 
   /* Tipografía */
-  --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+  --font-sans: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
 }
 
@@ -85,13 +86,11 @@
 .mode-page[data-modo="cliente"] {
   background-color: var(--color-cliente-bg2);
   background-image: radial-gradient(42rem 28rem at 8% 0%, rgb(37 99 235 / 0.58), transparent 70%), radial-gradient(34rem 26rem at 92% 80%, rgb(96 165 250 / 0.48), transparent 70%), linear-gradient(145deg, rgb(147 197 253 / 0.9), rgb(219 234 254 / 0.8) 48%, rgb(191 219 254 / 0.82));
-  background-attachment: fixed;
 }
 
 .mode-page[data-modo="pro"] {
   background-color: var(--color-pro-bg2);
   background-image: radial-gradient(42rem 28rem at 8% 0%, rgb(5 150 105 / 0.56), transparent 70%), radial-gradient(34rem 26rem at 92% 80%, rgb(52 211 153 / 0.46), transparent 70%), linear-gradient(145deg, rgb(110 231 183 / 0.86), rgb(209 250 229 / 0.8) 48%, rgb(167 243 208 / 0.82));
-  background-attachment: fixed;
 }
 
 @layer base {
@@ -276,13 +275,11 @@
     width: 100%;
     border: 1px solid rgb(255 255 255 / 0.7);
     border-radius: 0.9rem;
-    background-color: rgb(255 255 255 / 0.55);
+    background-color: rgb(255 255 255 / 0.72);
     box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.05),
       0 1px 0 rgb(255 255 255 / 0.5);
     color: #0f172a;
     outline: none;
-    -webkit-backdrop-filter: blur(12px) saturate(1.4);
-    backdrop-filter: blur(12px) saturate(1.4);
     transition: background-color 180ms ease, box-shadow 180ms ease,
       border-color 180ms ease;
   }
@@ -292,7 +289,7 @@
   }
 
   .glass-field:hover {
-    background-color: rgb(255 255 255 / 0.68);
+    background-color: rgb(255 255 255 / 0.8);
   }
 
   .glass-field:focus {
@@ -334,8 +331,6 @@
       inset 0 1px 0 rgb(255 255 255 / 0.35);
     color: #fff;
     font-weight: 600;
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 160ms ease, filter 160ms ease;
   }
@@ -386,12 +381,10 @@
   /* Secundario: vidrio de verdad, sin relleno de color. */
   .glass-btn-ghost {
     border: 1px solid rgb(255 255 255 / 0.7);
-    background-color: rgb(255 255 255 / 0.5);
+    background-color: rgb(255 255 255 / 0.7);
     background-image: none;
     box-shadow: var(--glass-shadow), inset 0 1px 0 rgb(255 255 255 / 0.6);
     color: #334155;
-    -webkit-backdrop-filter: blur(16px) saturate(1.5);
-    backdrop-filter: blur(16px) saturate(1.5);
   }
 
   .glass-btn-ghost:hover:not(:disabled) {
@@ -409,11 +402,9 @@
     gap: 0.4rem;
     border: 1px solid rgb(255 255 255 / 0.7);
     border-radius: 999px;
-    background-color: rgb(255 255 255 / 0.5);
+    background-color: rgb(255 255 255 / 0.7);
     box-shadow: 0 6px 16px -10px rgb(15 23 42 / 0.4),
       inset 0 1px 0 rgb(255 255 255 / 0.6);
-    -webkit-backdrop-filter: blur(14px) saturate(1.5);
-    backdrop-filter: blur(14px) saturate(1.5);
     transition: background-color 160ms ease, border-color 160ms ease,
       transform 160ms ease;
   }
@@ -435,6 +426,55 @@
 
   .glass-chip-on:hover {
     background-color: var(--accent-dark);
+  }
+}
+
+/* ============================================================
+   RENDIMIENTO EN CELULARES
+   En pantallas táctiles el vidrio no desenfoca: backdrop-filter se
+   recalcula en cada cuadro del scroll y en un celular de gama media
+   es lo que hacía que todo se sintiera trabado. Las superficies suben
+   la opacidad del blanco para que el texto se siga leyendo igual, y
+   las sombras largas se acortan (también se pintan en cada cuadro).
+   ============================================================ */
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .glass,
+  .glass-bar,
+  .glass-panel,
+  .glass-nav,
+  [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .glass {
+    --glass-fill-a: 0.86;
+    --glass-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 8px 20px -14px rgb(15 23 42 / 0.3);
+  }
+  .glass-solid {
+    --glass-fill-a: 0.93;
+  }
+  .glass-thin {
+    --glass-fill-a: 0.75;
+  }
+  .glass-dark {
+    --glass-fill: 15 23 42;
+    --glass-fill-a: 0.72;
+  }
+  .glass-bar {
+    background-color: rgb(255 255 255 / 0.94);
+  }
+  .glass-panel,
+  .glass-nav {
+    background: rgb(255 255 255 / 0.9);
+  }
+  /* El hover no existe con el dedo: sin levantar tarjetas ni destellos. */
+  .glass-card:hover,
+  .glass-btn:hover:not(:disabled),
+  .glass-chip:hover {
+    transform: none;
+  }
+  .glass-btn::after {
+    content: none;
   }
 }
 
@@ -698,6 +738,19 @@
 @utility animate-mode-frost {
   animation: mode-frost 0.82s linear forwards;
 }
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .animate-mode-frost {
+    animation: none;
+    opacity: 0;
+  }
+  .mode-edge {
+    filter: none;
+    opacity: 0.6;
+  }
+  .mode-pane {
+    box-shadow: none;
+  }
+}
 @utility animate-mode-sweep {
   animation: mode-sweep 0.82s linear forwards;
   will-change: transform;
@@ -729,6 +782,11 @@
 }
 @utility animate-blob {
   animation: blob 14s ease-in-out infinite;
+}
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .animate-blob {
+    animation: none;
+  }
 }
 
 /* Quien pidió menos movimiento no recibe barridos ni desplazamientos. */
@@ -807,32 +865,6 @@
     object-position: center;
   }
 
-  /* La simulación de fluido (ver src/components/LiquidEther.tsx). El canvas
-     que le cuelga adentro se estira solo al 100%. */
-  .liquid-ether-container {
-    position: relative;
-    overflow: hidden;
-    width: 100%;
-    height: 100%;
-    touch-action: none;
-  }
-
-  /* El fluido en la portada: encima de la foto pero debajo del velo (z2), para
-     que el velo también lo atenúe y el título no pelee contra un chorro de
-     color. Comparte el z-index con la foto a propósito y va después en el DOM:
-     entre z iguales gana el que se escribe último, y no hay entero libre entre
-     la foto y el velo. Si algún día se reordena el JSX, esto se rompe.
-
-     `screen` porque el shader devuelve negro transparente donde no hay
-     movimiento: mezclado así sólo suma luz por donde pasa el fluido. */
-  .hero-weld-liquid {
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    mix-blend-mode: screen;
-    opacity: 0.85;
-  }
-
   /* Velo de legibilidad.
      Tres capas, y ninguna es una franja pareja: la foto tiene a los dos
      protagonistas en los costados y el arco brillante al medio, así que
@@ -904,70 +936,6 @@
   .hero-weld-filtros:hover > a:not(:hover) .hero-weld-filtro {
     filter: brightness(0.7) saturate(0.85);
     opacity: 0.65;
-  }
-}
-
-/* El pulso del arco lamiendo el borde del banner: el mismo parpadeo
-   irregular que hace el canvas, pero afuera del recorte. */
-@keyframes arc-flicker {
-  0%,
-  100% {
-    opacity: 0.5;
-  }
-  8% {
-    opacity: 0.95;
-  }
-  14% {
-    opacity: 0.35;
-  }
-  22% {
-    opacity: 0.85;
-  }
-  30% {
-    opacity: 0.5;
-  }
-  46% {
-    opacity: 1;
-  }
-  53% {
-    opacity: 0.42;
-  }
-  68% {
-    opacity: 0.78;
-  }
-  80% {
-    opacity: 0.45;
-  }
-}
-
-.hero-arc-glow {
-  animation: arc-flicker 3.4s steps(1, end) infinite;
-}
-
-/* Flotación suave de las tarjetas colgadas del hero. */
-.parallax-float {
-  animation: parallax-float 7s ease-in-out infinite;
-}
-
-.parallax-float-slow {
-  animation: parallax-float 10s ease-in-out -2s infinite reverse;
-}
-
-@keyframes parallax-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -9px, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .parallax-float,
-  .parallax-float-slow,
-  .hero-arc-glow {
-    animation: none;
   }
 }
 

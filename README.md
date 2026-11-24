@@ -37,6 +37,11 @@ pnpm dev            # levanta el servidor en http://localhost:3000
 > los profesionales que se dieron de alta cuando era la única opción. La lista
 > de localidades se carga sola la primera vez que se pide.
 
+> **Deploy de las fotos livianas (una sola vez):** las fotos nuevas se guardan
+> achicadas a 2000 px. `pnpm exec tsx prisma/achicar-fotos.ts` achica en el
+> lugar las que ya estaban en `public/uploads` (mismo nombre, misma URL).
+> Correrlo de nuevo no cambia nada.
+
 > **Avisos por correo:** con SMTP configurado, cada mensaje, los presupuestos y
 > las solicitudes del rubro salen en el momento. Si el aviso inmediato de un
 > mensaje falla, el crontab lo reintenta como recordatorio después de 12 horas

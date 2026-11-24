@@ -7,6 +7,9 @@ const WelderScene = dynamic(() => import("@/components/WelderScene").then((mod) 
 
 /** Dónde va la foto del hero. Un solo lugar: si cambia el archivo, cambia acá. */
 export const HERO_FOTO = "/servired-panel-entrada2.webp";
+/** Versiones achicadas de la misma foto (640 y 1080 de ancho): el celular baja
+ *  32 KB en vez de 160. Si se cambia la foto, regenerarlas con sharp. */
+const HERO_SRCSET = "/servired-panel-entrada2-640.webp 640w, /servired-panel-entrada2-1080.webp 1080w, /servired-panel-entrada2.webp 1600w";
 
 /**
  * El fondo del banner de inicio.
@@ -35,12 +38,13 @@ export function HeroFondo() {
       {foto !== "falta" && (
         <img
           src={HERO_FOTO}
+          srcSet={HERO_SRCSET}
+          sizes="(min-width: 1024px) 1024px, 100vw"
           alt=""
           className="hero-weld-photo"
           // Es lo más grande del primer pantallazo, o sea el LCP: que el
           // navegador no la deje atrás de los chunks de JS.
           fetchPriority="high"
-          decoding="async"
           onLoad={() => setFoto("ok")}
           onError={() => setFoto("falta")}
         />

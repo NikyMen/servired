@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ImageIcon, XIcon } from "@/components/icons";
+import { fotoChica } from "@/lib/imagen";
 
 const TIPOS = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -37,7 +38,7 @@ export function FotoOpinion({ url, onChange, onSubiendo }: { url: string | null;
   return <div className="mt-3">
     <input ref={input} type="file" accept={TIPOS.join(",")} className="hidden" onChange={(e) => void elegir(e.target.files?.[0])} />
     {url ? <div className="relative inline-block">
-      <img src={url} alt="Foto del trabajo" className="h-28 w-40 rounded-xl object-cover ring-1 ring-slate-200" />
+      <img src={fotoChica(url, 384)} alt="Foto del trabajo" className="h-28 w-40 rounded-xl object-cover ring-1 ring-slate-200" />
       <button type="button" onClick={() => onChange(null)} aria-label="Quitar la foto" className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"><XIcon width={14} height={14} /></button>
     </div> : <button type="button" disabled={subiendo} onClick={() => input.current?.click()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white/70 px-3 py-2 text-sm text-slate-600 hover:bg-white disabled:opacity-60">
       <ImageIcon width={18} height={18} />{subiendo ? "Subiendo foto…" : "Agregar una foto del trabajo (opcional)"}

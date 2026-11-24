@@ -13,7 +13,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ filenam
   try {
     const file = await readFile(path.join(process.cwd(), "public", "uploads", filename));
     const ext = filename.split(".").pop()!;
-    return new NextResponse(file, { headers: { "Content-Type": TYPES[ext], "Content-Disposition": ext === "pdf" ? `inline; filename="${filename}"` : "inline", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" } });
+    return new NextResponse(file, { headers: { "Content-Type": TYPES[ext], "Content-Disposition": ext === "pdf" ? `inline; filename="${filename}"` : "inline", "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
   } catch {
     return new NextResponse("Not found", { status: 404 });
   }
