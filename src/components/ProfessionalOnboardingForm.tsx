@@ -345,6 +345,26 @@ export function ProfessionalOnboardingForm({ categories, localities, initial }: 
   </div>;
 }
 
+const FORMATOS_OK = ["image/jpeg", "image/png", "image/webp"];
+const PESO_OK = 7.5 * 1024 * 1024;
+
+/* Las fotos de galería pueden venir en HEIC (iPhone, algunos Samsung), con un
+   tipo raro o pesando más de 8 MB, y el servidor rechazaba toda el alta por
+   eso. Se pasan a JPG en el celular; si el navegador no puede leerlas, null. */
+async function fotoAceptada(file: File, label: string): Promise<File | null> {
+  if (FORMATOS_OK.includes(file.type) && file.size <= PESO_OK) return file;
+  try {
+    const imagen = await createImageBitmap(file);
+    const escala = Math.min(1, 3200 / Math.max(imagen.width, imagen.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(imagen.width * escala); canvas.height = Math.round(imagen.height * escala);
+    canvas.getContext("2d")?.drawImage(imagen, 0, 0, canvas.width, canvas.height);
+    imagen.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    return blob ? new File([blob], `${label.replace(/\s+/g, "-")}.jpg`, { type: "image/jpeg" }) : null;
+  } catch { return null; }
+}
+
 /* Dos botones en vez del input nativo ("Seleccionar archivo Sin arc…nados"):
    uno abre la cámara directo (capture) y el otro la galería. */
 function FileField({ label, accept, capture, current, autoCapture = false, onChange }: { label: string; accept: string; capture: "user" | "environment"; current?: string | null; autoCapture?: boolean; onChange: (file: File | null) => void }) {
@@ -353,6 +373,7 @@ function FileField({ label, accept, capture, current, autoCapture = false, onCha
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const [scanning, setScanning] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -361,11 +382,14 @@ function FileField({ label, accept, capture, current, autoCapture = false, onCha
     setFile(picked); onChange(picked); setPreview(URL.createObjectURL(picked));
   }
 
-  function pick(e: ChangeEvent<HTMLInputElement>) {
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0] || null;
     e.target.value = "";
     if (!picked) return;
-    useFile(picked);
+    setAviso(null);
+    const lista = await fotoAceptada(picked, label);
+    if (lista) useFile(lista);
+    else setAviso("No pudimos leer esa foto (puede estar en formato HEIC). Sacala con la cámara o elegí otra.");
   }
 
   return <div className="flex flex-col rounded-2xl bg-white/70 p-3 text-sm">
@@ -386,6 +410,7 @@ function FileField({ label, accept, capture, current, autoCapture = false, onCha
     <input ref={cameraRef} type="file" accept={accept} capture={capture} onChange={pick} className="hidden" />
     <input ref={galleryRef} type="file" accept={accept} onChange={pick} className="hidden" />
     {scanning && <DocumentCamera label={label} onCapture={useFile} onClose={() => setScanning(false)} />}
+    {aviso && <span role="alert" className="mt-2 block text-xs text-red-700">{aviso}</span>}
     {file && <span className="mt-2 block truncate text-xs text-emerald-700">✓ Foto cargada. Revisá que se lea bien; podés volver a escanearla.</span>}
   </div>;
 }
