@@ -27,8 +27,13 @@ const LINK_CHAT_EXTERNO = /\b(?:wa\.me|wa\.link|api\.whatsapp\.com|chat\.whatsap
 // Día y mes válidos, y sin cifras pegadas a los costados: "3794.12.34.56" no es una fecha.
 const FECHA = /(?<![\d/.-]\s?)\b(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-](?:\d{4}|\d{2})\b(?!\s?[/.-]?\s?\d)/g;
 
-/** Plata: "$ 15.000.000", "15.000.000 pesos". No es un teléfono. */
-const PLATA = /\$\s*\d[\d.,]*|[\d.,]+\s*(?:pesos|mil|millones?|ars|usd|d[oó]lares)\b/gi;
+/**
+ * Plata: "$ 15.000.000", "15.000.000 pesos". No es un teléfono.
+ * Sólo si el monto no sigue ni viene pegado a más cifras: "$362 5 -229339"
+ * es un teléfono con un "$" adelante para esquivar el filtro, no un precio.
+ */
+const PLATA =
+  /\$\s*\d[\d.,]*(?![\d.,]|[\s\-()+_*]*\d)|(?<!\d[\s.,\-()+_*]*)\d[\d.,]*\s*(?:pesos|mil|millones?|ars|usd|d[oó]lares)\b/gi;
 
 /**
  * Cifras sueltas que, juntas, forman un número: separadas por espacios, puntos,

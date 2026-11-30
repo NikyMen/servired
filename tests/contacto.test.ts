@@ -17,6 +17,9 @@ test("bloquea celulares escritos de cualquier forma", () => {
     "3794 1o 2345 6",
     "wsp: wa.me/5493794123456",
     "te paso el link https://api.whatsapp.com/send?phone=549379",
+    "$362 5 -229339  ese es telefono de la inquilina",
+    "$3794 123456",
+    "362 5 229339 pesos",
   ]) {
     assert.equal(tieneTelefono(texto), true, texto);
   }
@@ -26,6 +29,8 @@ test("deja pasar precios, fechas, direcciones y medidas", () => {
   for (const texto of [
     "El presupuesto es $150.000",
     "Serían $ 15.000.000 en total",
+    "Mano de obra $150.000 y materiales $ 200.000",
+    "Son $ 1.500.000, 3 cuotas",
     "Te cobro 1.500.000 pesos",
     "Paso el 12/05/2026 a las 10:30",
     "Nos vemos el 12-05-26",

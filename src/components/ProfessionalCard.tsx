@@ -37,14 +37,11 @@ export function ProfessionalCard({ pro }: { pro: ProCard }) {
         </span>
       </div>
 
+      {/* Sin contador de trabajos: en la tarjeta quedan puntaje y comentarios;
+          las muestras de trabajos se ven dentro del perfil. */}
       <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">
         {pro.bio || `Servicios de ${pro.headline} en ${pro.zone}.`}
       </p>
-
-      <div className="mt-3 border-t border-white/70 pt-3">
-        <p className="text-base font-extrabold text-pro-dark">{pro.completedJobs} {pro.completedJobs === 1 ? "trabajo hecho" : "trabajos hechos"} en ServiRed</p>
-        <p className="mt-0.5 text-[11px] text-slate-400">{pro.externalJobs} {pro.externalJobs === 1 ? "trabajo mostrado" : "trabajos mostrados"} fuera de ServiRed · {pro.providerType}</p>
-      </div>
     </Link>
   );
 }
