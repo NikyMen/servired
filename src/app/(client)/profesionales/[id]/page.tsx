@@ -249,19 +249,14 @@ export default async function ProfesionalPage({
 
           {/* Trabajos particulares: los sube el propio profesional, de trabajos
               hechos fuera de ServiRed. Van en su propia sección y con el aviso a
-              la vista: no hubo contratación, así que nadie los calificó. */}
+              la vista: no hubo contratación. Sin ninguna marca de calificación. */}
           {pro.workSamples.length > 0 && (
             <section className="glass glass-solid rounded-2xl p-4 sm:p-6">
-              <div className="mb-4 flex items-end justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold tracking-[0.16em] text-slate-400 uppercase">
-                    Muestra del profesional
-                  </p>
-                  <h2 className="mt-1 text-lg font-bold text-slate-900">Muestra</h2>
-                </div>
-                <span className="rounded-full bg-slate-400/12 px-2.5 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-400/25 ring-inset backdrop-blur-sm">
-                  Sin calificación
-                </span>
+              <div className="mb-4">
+                <p className="text-xs font-semibold tracking-[0.16em] text-slate-400 uppercase">
+                  Muestra del profesional
+                </p>
+                <h2 className="mt-1 text-lg font-bold text-slate-900">Muestra</h2>
               </div>
               <p className="mb-4 text-sm text-slate-500">Trabajos seleccionados por {pro.name} para mostrar su experiencia.</p>
               <MuestraTrabajos
