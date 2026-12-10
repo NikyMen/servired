@@ -2,11 +2,25 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Mode } from "@/lib/types";
 
+/**
+ * Del 1 de diciembre a Reyes el círculo lleva un gorro de Papá Noel. Va por
+ * fecha para que se saque solo: las dos imágenes conviven en /public.
+ */
+export function esTemporadaNavidad(hoy = new Date()) {
+  return hoy.getMonth() === 11 || (hoy.getMonth() === 0 && hoy.getDate() <= 6);
+}
+
+function imagenes() {
+  return esTemporadaNavidad()
+    ? { simbolo: "/logo-mark-navidad.webp", horizontal: "/logo-horizontal-navidad.webp" }
+    : { simbolo: "/logo-mark.webp", horizontal: "/logo-horizontal.webp" };
+}
+
 /** Símbolo de ServiRed con fondo transparente. */
 export function LogoMark({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <Image
-      src="/logo-mark.webp"
+      src={imagenes().simbolo}
       alt=""
       width={size}
       height={size}
@@ -53,7 +67,7 @@ export function Logo({
       >
         <LogoMark size={Math.min(height, 32)} className="min-[340px]:hidden" />
         <Image
-          src="/logo-horizontal.webp"
+          src={imagenes().horizontal}
           alt="ServiRed — servicios profesionales conectados"
           width={width}
           height={height}
@@ -73,7 +87,7 @@ export function Logo({
     >
       {compactOnMobile && <LogoMark size={height} className="sm:hidden" />}
       <Image
-        src="/logo-horizontal.webp"
+        src={imagenes().horizontal}
         alt="ServiRed — servicios profesionales conectados"
         width={width}
         height={height}
