@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServiRed · Suscripciones con Mercado Pago: qué necesitamos</title>
+<style>
+  :root { --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --pro:#059669; --pro-soft:#ecfdf5; --warn:#92400e; --warn-soft:#fffbeb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:#f8fafc; }
+  main { max-width:760px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:26px; line-height:1.2; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:0 0 16px; }
+  h2 { font-size:18px; margin:0 0 10px; display:flex; gap:10px; align-items:center; }
+  .n { flex:none; width:28px; height:28px; border-radius:50%; background:var(--pro); color:#fff; font-size:14px; display:grid; place-items:center; }
+  label { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-top:1px dashed var(--line); cursor:pointer; }
+  label:first-of-type { border-top:0; }
+  input[type=checkbox] { width:20px; height:20px; margin-top:2px; accent-color:var(--pro); flex:none; }
+  label.ok span { color:var(--muted); text-decoration:line-through; }
+  code { background:#f1f5f9; border-radius:6px; padding:1px 6px; font-size:14px; word-break:break-all; }
+  .path { color:var(--muted); font-size:14px; }
+  .warn { background:var(--warn-soft); border-color:#fde68a; color:var(--warn); }
+  .tip { background:var(--pro-soft); border-color:#a7f3d0; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { text-align:left; padding:8px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; border-top:0; }
+  .progress { position:sticky; top:0; background:#f8fafc; padding:10px 0; margin-bottom:10px; font-size:14px; color:var(--muted); }
+  .bar { height:6px; background:var(--line); border-radius:9px; overflow:hidden; margin-top:6px; }
+  .bar i { display:block; height:100%; width:0; background:var(--pro); transition:width .2s; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Suscripciones con Mercado Pago</h1>
+  <p class="sub">Qué conseguir con Diego para que ServiRed cobre los planes Premium y Premium Plus todos los meses.</p>
+
+  <div class="progress"><span id="cuenta">0 de 0 listos</span><div class="bar"><i id="barra"></i></div></div>
+
+  <section class="warn">
+    <strong>Las claves no se mandan por WhatsApp ni por mail.</strong> Lo mejor es que Diego las pegue directo en el servidor (archivo <code>.env.local</code>) o las pase por un gestor de contraseñas. El <em>Access Token</em> permite cobrar y devolver plata desde la cuenta.
+  </section>
+
+  <section>
+    <h2><span class="n">1</span>La cuenta que cobra</h2>
+    <label><input type="checkbox"><span>Confirmar <strong>qué cuenta de Mercado Pago recibe la plata</strong> de las suscripciones (la de ServiRed / la empresa). Tiene que tener la identidad validada.</span></label>
+    <label><input type="checkbox"><span>Confirmar que es <strong>la misma cuenta dueña de la aplicación</strong> que ya usamos para vincular a los profesionales. Si es otra cuenta, avisar: igual funciona, pero el token sale de esa otra cuenta.</span></label>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Credenciales de producción</h2>
+    <p class="path">mercadopago.com.ar/developers → Tus integraciones → (la app de ServiRed) → Credenciales de producción</p>
+    <label><input type="checkbox"><span>Si las credenciales de producción no están activas, activarlas (pide rubro y la web: <code>https://servired.ar</code>).</span></label>
+    <label><input type="checkbox"><span>Copiar el <strong>Access Token</strong> (empieza con <code>APP_USR-</code>). Va en <code>MP_SUSCRIPCIONES_ACCESS_TOKEN</code>.</span></label>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Avisos (webhooks)</h2>
+    <p class="path">Tus integraciones → (la app) → Webhooks → Configurar notificaciones → Modo productivo</p>
+    <label><input type="checkbox"><span>Que la URL de <strong>Modo productivo</strong> sea <code>https://servired.ar/api/mercadopago/webhook</code> (la misma de los pagos de hoy).</span></label>
+    <label><input type="checkbox"><span>Además de <strong>Pagos</strong>, tildar <strong>Planes y suscripciones</strong>. Así nos avisa cada cobro mensual, rechazo o cancelación.</span></label>
+    <label><input type="checkbox"><span><strong>No regenerar la clave secreta</strong> si ya existe: es la que tenemos en <code>MP_WEBHOOK_SECRET</code> y si cambia se cortan los avisos de pagos actuales. Si no había, copiarla.</span></label>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Cuentas de prueba (para probar sin cobrar de verdad)</h2>
+    <p class="path">Tus integraciones → Cuentas de prueba → Crear cuenta (país: Argentina)</p>
+    <label><input type="checkbox"><span>Crear una cuenta de prueba <strong>Vendedor</strong> (hace de ServiRed).</span></label>
+    <label><input type="checkbox"><span>Crear una cuenta de prueba <strong>Comprador</strong> (hace de profesional que se suscribe). Guardar usuario y contraseña.</span></label>
+    <label><input type="checkbox"><span>Entrar con el Vendedor de prueba, crear una app y copiar <strong>su Access Token</strong>. Con ese probamos primero; recién después ponemos el real.</span></label>
+    <label><input type="checkbox"><span>En el panel de webhooks, configurar también el <strong>Modo de prueba</strong> con la URL de la copia de prueba, <code>https://servired.consultoriadigital.io/api/mercadopago/webhook</code>, y los mismos eventos. Ahí probamos con el token del vendedor de prueba antes de cobrar de verdad.</span></label>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>Decisiones del negocio</h2>
+    <table>
+      <tr><th>Plan</th><th>Precio por mes</th><th>Qué incluye</th></tr>
+      <tr><td>Gratis</td><td>$0</td><td>Lo de hoy: perfil, búsquedas, mapa, solicitudes, chat, presupuestos.</td></tr>
+      <tr><td>Premium</td><td>$ ______</td><td>Propuesta: WhatsApp visible, botón de contacto directo, QR y tarjeta digital.</td></tr>
+      <tr><td>Premium Plus</td><td>$ ______</td><td>Propuesta: todo lo de Premium + destacado por rubro y zona, video de presentación, métricas.</td></tr>
+    </table>
+    <label><input type="checkbox"><span>Definir los <strong>dos precios</strong> (después se cambian desde el admin).</span></label>
+    <label><input type="checkbox"><span>Confirmar los <strong>beneficios</strong> de cada plan.</span></label>
+    <label><input type="checkbox"><span>Ver en Mercado Pago <strong>cuánto cobra de comisión</strong> por cada cobro de suscripción y en cuántos días libera la plata.</span></label>
+    <label><input type="checkbox"><span>Ver quién y cómo se <strong>factura</strong> (Mercado Pago no hace la factura por nosotros).</span></label>
+  </section>
+
+  <section class="tip">
+    <h2>Cómo va a funcionar</h2>
+    <p style="margin:0">El profesional elige el plan en /planes → Mercado Pago le pide la tarjeta o el dinero en cuenta → MP le cobra solo cada mes y nos avisa → ServiRed le activa los beneficios. Si cancela, los conserva hasta que termina el mes pagado y vuelve a Gratis sin perder nada.</p>
+  </section>
+</main>
+<script>
+  const cajas = [...document.querySelectorAll('input[type=checkbox]')];
+  const guardado = JSON.parse(localStorage.getItem('servired-mp-checklist') || '[]');
+  function pintar() {
+    const hechos = cajas.filter(c => c.checked).length;
+    cajas.forEach(c => c.closest('label').classList.toggle('ok', c.checked));
+    document.getElementById('cuenta').textContent = `${hechos} de ${cajas.length} listos`;
+    document.getElementById('barra').style.width = `${hechos / cajas.length * 100}%`;
+    localStorage.setItem('servired-mp-checklist', JSON.stringify(cajas.map(c => c.checked)));
+  }
+  cajas.forEach((c, i) => { c.checked = !!guardado[i]; c.addEventListener('change', pintar); });
+  pintar();
+</script>
+</body>
+</html>

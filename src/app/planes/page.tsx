@@ -5,6 +5,8 @@ import { Logo } from "@/components/Logo";
 import { PlanesPreview } from "@/components/PlanesPreview";
 import { isAdminAuthenticated } from "@/lib/admin";
 import { getPlanesConfig } from "@/lib/planes";
+import { getSessionUser } from "@/lib/auth";
+import { planVigente, suscripcionesConfiguradas } from "@/lib/suscripciones";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,16 @@ export default async function PlanesPage() {
   if (!abierta && !(await isAdminAuthenticated())) {
     notFound();
   }
+  const user = await getSessionUser();
+  const oferente = Boolean(user?.professionalId && user.professionalStatus === "approved" && user.canInteract);
+  const vigente = oferente ? await planVigente(user!.professionalId!) : null;
+  const suscribir = {
+    disponible: suscripcionesConfiguradas(),
+    logueado: Boolean(user),
+    oferente,
+    planActual: vigente?.planId ?? null,
+    email: user?.email ?? "",
+  };
 
   return (
     <div data-modo="pro" className="mode-page flex min-h-screen flex-col">
@@ -48,7 +60,7 @@ export default async function PlanesPage() {
         {config.aviso && (
           <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900">{config.aviso}</div>
         )}
-        <PlanesPreview config={config} />
+        <PlanesPreview config={config} suscribir={suscribir} />
       </main>
 
       <footer className="mt-12 border-t border-white/60 px-4 py-6 text-center text-xs text-slate-600">

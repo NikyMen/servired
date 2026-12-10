@@ -1,11 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchMercadoPagoPayment, sellerToken, validWebhookSignature } from "@/lib/mercadopago";
 import { prisma } from "@/lib/prisma";
+import { procesarPagoAutorizado, sincronizarPreapproval, suscripcionesConfiguradas } from "@/lib/suscripciones";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null) as { type?: string; user_id?: string | number; data?: { id?: string | number } } | null;
   const dataId = req.nextUrl.searchParams.get("data.id") || (body?.data?.id != null ? String(body.data.id) : null);
   if (!validWebhookSignature(req.headers.get("x-signature"), req.headers.get("x-request-id"), dataId)) return NextResponse.json({ error: "Firma inválida." }, { status: 401 });
+  // Planes pagos: cobra la cuenta de ServiRed, no la de un profesional.
+  if (body?.type === "subscription_preapproval" || body?.type === "subscription_authorized_payment") {
+    if (!suscripcionesConfiguradas() || !dataId || !/^[a-z0-9]{1,64}$/i.test(dataId)) return NextResponse.json({ ok: true });
+    try {
+      if (body.type === "subscription_preapproval") await sincronizarPreapproval(dataId);
+      else await procesarPagoAutorizado(dataId);
+    } catch {
+      // 500: Mercado Pago reintenta el aviso más tarde.
+      return NextResponse.json({ error: "No se pudo consultar la suscripción." }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
   if (body?.type !== "payment" || !dataId || !/^\d+$/.test(dataId)) return NextResponse.json({ ok: true });
   // La notificación sólo identifica el recurso; los datos confiables salen de la API.
   const account = body?.user_id != null ? await prisma.mercadoPagoAccount.findUnique({ where: { collectorId: String(body.user_id) }, select: { professionalId: true } }) : null;

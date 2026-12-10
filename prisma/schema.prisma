@@ -409,6 +409,16 @@ model Professional {
   workSamples   WorkSample[]
   payments      Payment[]
   mercadoPago   MercadoPagoAccount?
+  suscripciones Suscripcion[]
+  contactosWhatsapp ContactoWhatsapp[]
+
+  /// Nivel de beneficios del plan pago (0 Gratis, 1 Premium, 2 Premium Plus)
+  /// y hasta cuándo vale. Copia de las suscripciones para que las búsquedas no
+  /// hagan joins: siempre se mira junto con `planHasta`, así se vence solo.
+  nivelPlan Int       @default(0)
+  planHasta DateTime?
+  /// Video de presentación (Premium Plus).
+  videoUrl  String?
   dismissals    RequestDismissal[]
   credentials   Credential[]
 
@@ -682,6 +692,44 @@ model MercadoPagoAccount {
   expiresAt      DateTime
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+/// Plan pago del oferente (Premium, Premium Plus...), cobrado mes a mes por
+/// Suscripciones de Mercado Pago con la cuenta de ServiRed. Una fila por cada
+/// vez que se suscribe: si cancela y vuelve, es otra.
+model Suscripcion {
+  id             String       @id @default(cuid())
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  /// Id del plan en la configuración de /planes y su nombre al suscribirse.
+  planId   String
+  planName String
+  /// Nivel de beneficios que compró (1 Premium, 2 Premium Plus).
+  nivel    Int    @default(1)
+  /// Pesos por mes que se acordaron con Mercado Pago.
+  amount     Int
+  payerEmail String
+  /// pendiente (no terminó en MP) | activa | pausada | cancelada
+  status          String    @default("pendiente")
+  mpPreapprovalId String?   @unique
+  /// Hasta cuándo tiene los beneficios. Cancelada, los conserva hasta acá.
+  paidUntil       DateTime?
+  lastPaymentAt   DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([professionalId, status])
+}
+
+/// Toque en «Escribir por WhatsApp» de un perfil: lo cuentan las métricas.
+model ContactoWhatsapp {
+  id             String       @id @default(cuid())
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@index([professionalId, createdAt])
 }
 
 /// Pago registrado para un trabajo.

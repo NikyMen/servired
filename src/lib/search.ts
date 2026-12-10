@@ -16,6 +16,10 @@ export type SearchablePro = {
   rating: number;
   verified: boolean;
   featured: boolean;
+  /** Plan Premium Plus vigente: va arriba, rotando entre los que lo tienen. */
+  destacado?: boolean;
+  /** Sorteo de cada consulta: decide el orden entre destacados. */
+  rotacion?: number;
   /** Para el orden sin búsqueda (ver src/lib/orden-perfiles.ts). */
   posicionFija?: number | null;
   approvedAt?: Date | null;
@@ -262,6 +266,7 @@ function scorePro(pro: SearchablePro, query: ParsedQuery): number {
   total += pro.rating * 0.15;
   if (pro.verified) total += 0.3;
   if (pro.featured) total += 0.2;
+  if (pro.destacado) total += 0.5;
 
   return total;
 }
@@ -272,7 +277,7 @@ function scorePro(pro: SearchablePro, query: ParsedQuery): number {
  * el aceptado más recientemente arriba. Vive acá y no en orden-perfiles.ts
  * porque SearchBox importa este módulo desde el navegador y aquel trae Prisma.
  */
-export type Ordenable = { posicionFija?: number | null; approvedAt?: Date | null; createdAt?: Date };
+export type Ordenable = { posicionFija?: number | null; approvedAt?: Date | null; createdAt?: Date; destacado?: boolean; rotacion?: number };
 
 export function compararOrdenPorDefecto(a: Ordenable, b: Ordenable): number {
   const fijaA = a.posicionFija ?? null;
@@ -282,6 +287,10 @@ export function compararOrdenPorDefecto(a: Ordenable, b: Ordenable): number {
     if (fijaB === null) return -1;
     if (fijaA !== fijaB) return fijaA - fijaB;
   }
+  // Después de los fijados, los destacados (Premium Plus), en un orden que
+  // cambia en cada consulta para que todos tengan su turno arriba.
+  if (Boolean(a.destacado) !== Boolean(b.destacado)) return a.destacado ? -1 : 1;
+  if (a.destacado && b.destacado && a.rotacion !== b.rotacion) return (a.rotacion ?? 0) - (b.rotacion ?? 0);
   return fechaDeAlta(b) - fechaDeAlta(a);
 }
 

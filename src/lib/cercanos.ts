@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { RADIO_KM, haversineKm, puntoDePro, type Punto } from "@/lib/geo";
 import { parseQuery, rankProfessionals, type SearchablePro } from "@/lib/search";
 import { capital } from "@/lib/ubicacion";
+import { tieneBeneficio } from "@/lib/beneficios";
 
 export type Filtros = { q?: string; categoria?: string; tipo?: "profesional" | "oficio"; urgencias?: boolean };
 
@@ -49,7 +50,7 @@ export async function buscarProfesionalesMapa(filtros: Filtros, centro: Punto) {
         id: true, name: true, businessName: true, headline: true, zone: true,
         avatarUrl: true, avatarColor: true, latitude: true, longitude: true,
         verified: true, matriculado: true, rating: true, featured: true,
-        posicionFija: true, approvedAt: true, createdAt: true,
+        posicionFija: true, approvedAt: true, createdAt: true, nivelPlan: true, planHasta: true,
         bio: !sinBusqueda,
         category: { select: { slug: true, name: true } },
         categoryLinks: { where: { category: { approvalStatus: "approved" } }, select: { category: { select: { slug: true, name: true } } } },
@@ -63,6 +64,8 @@ export async function buscarProfesionalesMapa(filtros: Filtros, centro: Punto) {
 }
 
 type ProUbicable = SearchablePro & {
+  nivelPlan: number;
+  planHasta: Date | null;
   latitude: number | null;
   longitude: number | null;
   categoryLinks: { category: { slug: string; name: string } }[];
@@ -75,6 +78,8 @@ function ubicarProfesionales<T extends ProUbicable>(found: T[], respaldo: Punto,
     const punto = puntoDePro(pro, localidad ? { lat: localidad.latitude, lng: localidad.longitude } : null, respaldo);
     return {
       ...pro,
+      destacado: tieneBeneficio(pro, "destacado"),
+      rotacion: Math.random(),
       categories: pro.categoryLinks.map((link) => link.category),
       punto,
       localidadId: localidad?.id ?? null,

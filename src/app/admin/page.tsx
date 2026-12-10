@@ -98,6 +98,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const periodo: Periodo = rawPeriodo && rawPeriodo in PERIODOS ? (rawPeriodo as Periodo) : "7";
   const estadisticas = tab === "estadisticas" ? await Promise.all([calcularEstadisticas(periodo), enLineaAhora()]) : null;
   const planes = tab === "planes" ? await getPlanesConfig().then(({ updatedAt, ...config }) => ({ config, updatedAt })) : null;
+  const suscripciones = tab === "planes" ? await prisma.suscripcion.findMany({ where: { status: { not: "pendiente" } }, orderBy: { createdAt: "desc" }, take: 200, include: { professional: { select: { name: true } } } }) : [];
 
   const secciones: AdminSeccion[] = [
     { tab: "resumen", nombre: "Resumen", titulo: "Resumen", descripcion: "Cómo viene la plataforma y qué está esperando una decisión.", icono: "◧", grupo: "Panel" },
@@ -116,7 +117,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     { tab: "soporte", nombre: "Soporte", titulo: "Botón “Necesito ayuda”", descripcion: "El WhatsApp al que escribe quien pide ayuda desde cualquier pantalla.", icono: "💬", grupo: "Sitio" },
     { tab: "localidades", nombre: "Localidades", titulo: "Localidades", descripcion: "Las que se pueden elegir al darse de alta, y el punto de cada una en el mapa.", icono: "📍", grupo: "Sitio" },
     { tab: "legales", nombre: "Legales", titulo: "Términos y condiciones", descripcion: "El texto que acepta toda cuenta al entrar.", icono: "📜", grupo: "Sitio" },
-    { tab: "planes", nombre: "Planes", titulo: "Planes para oferentes", descripcion: "Todo lo que muestra /planes: textos, planes, precios, la tabla comparativa y las preguntas. Se guarda todo junto y no cobra nada: la página es informativa.", icono: "💳", grupo: "Sitio" },
+    { tab: "planes", nombre: "Planes", titulo: "Planes para oferentes", descripcion: "Todo lo que muestra /planes: textos, planes, precios, la tabla comparativa y las preguntas. Con MP_SUSCRIPCIONES_ACCESS_TOKEN cargado, los planes pagos se contratan por Mercado Pago; un precio nuevo vale para las suscripciones que se hagan desde ahí.", icono: "💳", grupo: "Sitio" },
   ];
 
   return (
@@ -375,6 +376,35 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       {estadisticas && <AdminEstadisticas datos={estadisticas[0]} enLinea={estadisticas[1]} geoip={geoipConfigurado()} />}
 
       {planes && <AdminPlanes initial={planes.config} editado={planes.updatedAt ? formatDateTime(planes.updatedAt) : null} />}
+
+      {planes && (
+        <div className="mt-6 space-y-3">
+          <h2 className="text-lg font-bold text-slate-900">Suscripciones</h2>
+          {suscripciones.length === 0 ? (
+            <div className="adm-card adm-card-pad text-sm text-slate-500">Todavía nadie contrató un plan pago.</div>
+          ) : (
+            <div className="adm-card overflow-x-auto">
+              <table className="adm-table min-w-[860px]">
+                <thead><tr><th>Profesional</th><th>Plan</th><th>Por mes</th><th>Estado</th><th>Beneficios hasta</th><th>Último cobro</th><th>Correo MP</th><th>Desde</th></tr></thead>
+                <tbody>
+                  {suscripciones.map((s) => (
+                    <tr key={s.id}>
+                      <td>{s.professional.name}</td>
+                      <td>{s.planName}</td>
+                      <td>{formatARS(s.amount)}</td>
+                      <td>{s.status}</td>
+                      <td>{s.paidUntil ? formatDate(s.paidUntil) : "—"}</td>
+                      <td>{s.lastPaymentAt ? formatDate(s.lastPaymentAt) : "—"}</td>
+                      <td className="text-slate-500">{s.payerEmail}</td>
+                      <td className="text-slate-500">{formatDate(s.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === "preinscripciones" && <AdminPreinscriptions initialRows={serializedPreinscriptions} />}
     </AdminShell>

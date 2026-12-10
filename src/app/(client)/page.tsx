@@ -128,6 +128,7 @@ export default async function HomePage({
         matriculado: p.matriculado,
         urgencias24: p.urgencias24,
         featured: p.featured,
+        destacado: p.destacado,
         yearsExperience: p.yearsExperience,
       }}
     />

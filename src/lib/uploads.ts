@@ -121,6 +121,34 @@ export async function saveUpload(
   };
 }
 
+export const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30 MB
+export const VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime";
+
+/** Videos públicos (presentación del perfil). Mismo criterio: tipo real por los primeros bytes. */
+const VIDEOS: Record<string, { ext: string; valido: (b: Buffer) => boolean }> = {
+  "video/mp4": { ext: "mp4", valido: (b) => b.subarray(4, 8).toString("ascii") === "ftyp" },
+  // Los iPhone graban .mov: es el mismo contenedor y el navegador lo reproduce como mp4.
+  "video/quicktime": { ext: "mp4", valido: (b) => b.subarray(4, 8).toString("ascii") === "ftyp" },
+  "video/webm": { ext: "webm", valido: (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
+};
+
+export async function saveVideo(file: File): Promise<SavedUpload> {
+  if (file.size === 0) throw new UploadError("El archivo está vacío.", 422);
+  if (file.size > MAX_VIDEO_BYTES) throw new UploadError("El video no puede pesar más de 30 MB. Probá con uno más corto.", 413);
+  const tipo = VIDEOS[file.type];
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!tipo || !tipo.valido(buffer)) throw new UploadError("Solo se aceptan videos MP4, MOV o WEBM.", 415);
+  const filename = `${randomBytes(16).toString("hex")}.${tipo.ext}`;
+  try {
+    await mkdir(UPLOAD_DIR, { recursive: true });
+    await writeFile(path.join(UPLOAD_DIR, filename), buffer);
+  } catch (e) {
+    console.error("[upload] no se pudo guardar el video:", e);
+    throw new UploadError("No pude guardar el video.", 500);
+  }
+  return { url: `/uploads/${filename}`, name: sanitizeName(file.name) || `video.${tipo.ext}`, type: tipo.ext === "mp4" ? "video/mp4" : "video/webm", size: buffer.length };
+}
+
 /** Deja el nombre en algo mostrable: sin rutas, sin caracteres raros, corto. */
 function sanitizeName(name: string): string {
   return path

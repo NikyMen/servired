@@ -8,8 +8,9 @@ export function ProfessionalCard({ pro }: { pro: ProCard }) {
     <Link
       href={`/profesionales/${pro.id}`}
       prefetch={false}
-      className="glass glass-card group flex flex-col rounded-[1.5rem] p-4"
+      className={`glass glass-card group flex flex-col rounded-[1.5rem] p-4 ${pro.destacado ? "ring-2 ring-amber-300/70" : ""}`}
     >
+      {pro.destacado && <span className="mb-2 self-start rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">★ Destacado</span>}
       <div className="flex items-center gap-3">
         <Avatar name={pro.name} color={pro.avatarColor} src={pro.avatarUrl} size={48} />
         <div className="min-w-0 flex-1">

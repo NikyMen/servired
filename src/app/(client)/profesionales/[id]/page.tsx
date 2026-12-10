@@ -7,12 +7,13 @@ import { getSessionUser } from "@/lib/auth";
 import { Avatar, MatriculadoBadge, Rating, UrgenciasBadge, VerifiedBadge } from "@/components/ui";
 import { ContratarBox } from "@/components/ContratarBox";
 import { ContratarSheet } from "@/components/ContratarSheet";
-import { StarIcon, MapPinIcon } from "@/components/icons";
+import { StarIcon, MapPinIcon, WhatsAppIcon } from "@/components/icons";
 import { MapView } from "@/components/MapView";
 import { RADIO_ZONA_M } from "@/lib/geo";
 import { MuestraTrabajos } from "@/components/MuestraTrabajos";
 import { CompartirPerfil } from "@/components/CompartirPerfil";
 import { fotoChica } from "@/lib/imagen";
+import { tieneBeneficio } from "@/lib/beneficios";
 
 export const dynamic = "force-dynamic";
 
@@ -66,8 +67,10 @@ export default async function ProfesionalPage({
   const pro = publico ?? (viewer?.professionalId === id ? await getPro(id, true) : null);
   if (!pro) notFound();
   const vistaPrevia = !publico;
-  // El teléfono y el WhatsApp no se muestran: el contacto va por el chat de
-  // ServiRed, así la contratación y el pago quedan dentro de la plataforma.
+  // El teléfono y el WhatsApp se muestran solo con un plan pago (Premium o
+  // más); en Gratis el contacto va por el chat de ServiRed.
+  const whatsapp = tieneBeneficio(pro, "whatsapp") && (pro.phone?.replace(/\D/g, "").length ?? 0) >= 8 ? pro.phone : null;
+  const video = tieneBeneficio(pro, "video") ? pro.videoUrl : null;
   // Denunciar queda a nombre de alguien, y nadie se denuncia a sí mismo.
   const puedeDenunciar = Boolean(viewer?.canInteract) && pro.userId !== viewer?.id;
 
@@ -139,7 +142,13 @@ export default async function ProfesionalPage({
             </div>
             {/* Compartir: el perfil es la carta de presentación, así que el
                 botón va arriba, al lado del nombre. */}
-            <div className="shrink-0">
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {whatsapp && (
+                <a href={`/profesionales/${pro.id}/whatsapp`} rel="nofollow" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#25D366] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#1ebe5b]">
+                  <WhatsAppIcon width={18} height={18} aria-hidden="true" />
+                  <span>WhatsApp <span className="font-medium">· {whatsapp}</span></span>
+                </a>
+              )}
               <CompartirPerfil
                 ruta={`/profesionales/${pro.id}`}
                 titulo={pro.businessName || pro.name}
@@ -151,6 +160,12 @@ export default async function ProfesionalPage({
             <p className="mt-4 border-t border-white/60 pt-4 text-sm text-slate-600 sm:text-base">
               {pro.bio}
             </p>
+          )}
+          {video && (
+            <div className="mt-4 border-t border-white/60 pt-4">
+              <h2 className="mb-2 text-sm font-semibold text-slate-700">Video de presentación</h2>
+              <video src={video} controls preload="metadata" playsInline className="max-h-[70vh] w-full rounded-xl bg-black" />
+            </div>
           )}
           {pro.latitude != null && pro.longitude != null && <div className="mt-4"><MapView className="h-64" points={[{ id: pro.id, type: "profesional", title: pro.businessName || pro.name, oficio: pro.headline, subtitle: `Zona de trabajo · ${pro.zone}`, latitude: pro.latitude, longitude: pro.longitude, radioM: RADIO_ZONA_M }]} /><p className="mt-1.5 text-xs text-slate-500">Zona donde trabaja, unas 3 cuadras a la redonda.</p></div>}
         </div>

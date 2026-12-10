@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { restorePlanesAction, savePlanesAction } from "@/app/admin/actions";
-import { LIMITES, PLAN_ICONOS, PLANES_DEFAULT, type Plan, type PlanIcono, type PlanesConfig } from "@/lib/planes-config";
+import { LIMITES, NIVELES, PLAN_ICONOS, PLANES_DEFAULT, type Plan, type PlanIcono, type PlanesConfig } from "@/lib/planes-config";
 
 const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 
@@ -78,7 +78,7 @@ export function AdminPlanes({ initial, editado }: { initial: PlanesConfig; edita
   function agregarPlan() {
     const id = `plan-${Date.now().toString(36)}`;
     cambiar({
-      planes: [...config.planes, { id, name: "Plan nuevo", description: "", audience: "", monthlyPrice: 0, icon: "star", includes: "", features: [], highlight: false }],
+      planes: [...config.planes, { id, name: "Plan nuevo", description: "", audience: "", monthlyPrice: 0, nivel: 0, icon: "star", includes: "", features: [], highlight: false }],
       comparacion: { ...config.comparacion, filas: filas.map((f) => ({ ...f, values: { ...f.values, [id]: "no" } })) },
     });
   }
@@ -162,6 +162,15 @@ export function AdminPlanes({ initial, editado }: { initial: PlanesConfig; edita
                 </select>
               </label>
             </div>
+            {plan.monthlyPrice > 0 && (
+              <label className="block space-y-1">
+                <span className="adm-label">Qué beneficios activa al pagarlo</span>
+                <select value={plan.nivel === 2 ? 2 : 1} onChange={(e) => cambiarPlan(i, { nivel: Number(e.target.value) === 2 ? 2 : 1 })} className="adm-field">
+                  <option value={1}>{NIVELES[1]}: WhatsApp y contacto directo, QR y tarjeta digital</option>
+                  <option value={2}>{NIVELES[2]}: lo de Premium + destacado, video y métricas</option>
+                </select>
+              </label>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo label="Descripción" value={plan.description} onChange={(description) => cambiarPlan(i, { description })} />
               <Campo label="Para quién es (pie de la tarjeta)" value={plan.audience} onChange={(audience) => cambiarPlan(i, { audience })} />

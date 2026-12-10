@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { removeUpload } from "@/lib/uploads";
+import { cancelarSuscripcion, suscripcionEnCurso } from "@/lib/suscripciones";
 import { removeKycDocument } from "@/lib/kyc";
 import { ACTIVE_JOB_STATUSES } from "@/lib/workflow";
 
@@ -28,6 +29,7 @@ export async function deleteAccount(userId: string, { forzar = false }: { forzar
           id: true,
           avatarUrl: true,
           coverUrl: true,
+          videoUrl: true,
           workPhotos: { select: { url: true } },
           workSamples: { select: { images: { select: { url: true } } } },
           credentials: { select: { filename: true } },
@@ -49,6 +51,13 @@ export async function deleteAccount(userId: string, { forzar = false }: { forzar
     return { ok: false as const, error: "Tenés trabajos en curso. Terminalos o cancelalos antes de dar de baja la cuenta." };
   }
 
+  // Un plan pago se corta en Mercado Pago antes de borrar: si no, sigue cobrando
+  // todos los meses a una cuenta que ya no existe.
+  if (user.professional && (await suscripcionEnCurso(user.professional.id))) {
+    const cancelada = await cancelarSuscripcion(user.professional.id);
+    if ("error" in cancelada) return { ok: false as const, error: "No pudimos cancelar tu plan pago en Mercado Pago. Probá de nuevo en un rato." };
+  }
+
   const adjuntos = await prisma.message.findMany({
     where: { conversation: { OR: [{ userId }, ...(user.professional ? [{ professionalId: user.professional.id }] : [])] }, attachmentUrl: { not: null } },
     select: { attachmentUrl: true },
@@ -58,6 +67,7 @@ export async function deleteAccount(userId: string, { forzar = false }: { forzar
     user.avatarUrl,
     user.professional?.avatarUrl,
     user.professional?.coverUrl,
+    user.professional?.videoUrl,
     ...(user.professional?.workPhotos.map((foto) => foto.url) ?? []),
     ...(user.professional?.workSamples.flatMap((muestra) => muestra.images.map((imagen) => imagen.url)) ?? []),
     ...adjuntos.map((mensaje) => mensaje.attachmentUrl),

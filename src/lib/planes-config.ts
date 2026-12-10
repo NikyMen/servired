@@ -18,6 +18,9 @@ export const PLAN_ICONOS = {
 } as const;
 export type PlanIcono = keyof typeof PLAN_ICONOS;
 
+export type NivelPlan = 0 | 1 | 2;
+export const NIVELES: Record<NivelPlan, string> = { 0: "Gratis", 1: "Premium", 2: "Premium Plus" };
+
 export type Plan = {
   /** Clave interna: une el plan con su columna de la comparación. No se ve. */
   id: string;
@@ -26,6 +29,8 @@ export type Plan = {
   audience: string;
   /** Pesos por mes. 0 = plan gratis. */
   monthlyPrice: number;
+  /** Qué beneficios activa de verdad (ver lib/beneficios.ts): 0 Gratis, 1 Premium, 2 Premium Plus. */
+  nivel: NivelPlan;
   icon: PlanIcono;
   includes: string;
   features: string[];
@@ -71,43 +76,35 @@ export const PLANES_DEFAULT: PlanesConfig = {
       description: "Tu lugar en ServiRed, desde el primer día.",
       audience: "Para empezar y trabajar a tu ritmo.",
       monthlyPrice: 0,
+      nivel: 0,
       icon: "check",
       includes: "Todo lo esencial, sin suscripción",
       features: ["Perfil en búsquedas y mapa", "Recibí y respondé solicitudes", "Chat, presupuestos y contrataciones", "Fotos de tus trabajos y reseñas"],
       highlight: false,
     },
     {
-      id: "contacto",
-      name: "Contacto",
+      id: "premium",
+      name: "Premium",
       description: "Una puerta más para que te contacten.",
       audience: "Para profesionales que coordinan por WhatsApp.",
       monthlyPrice: 4900,
+      nivel: 1,
       icon: "whatsapp",
       includes: "Todo lo de Gratis, más",
       features: ["Número de WhatsApp en tu perfil", "Botón de contacto directo", "QR para compartir tu perfil", "Tarjeta digital personalizada"],
       highlight: false,
     },
     {
-      id: "impulso",
-      name: "Impulso",
+      id: "premium-plus",
+      name: "Premium Plus",
       description: "Dale más visibilidad a lo que hacés.",
       audience: "Para quienes quieren hacer crecer su clientela.",
       monthlyPrice: 9900,
+      nivel: 2,
       icon: "sparkles",
-      includes: "Todo lo de Contacto, más",
+      includes: "Todo lo de Premium, más",
       features: ["Espacio destacado por rubro y zona", "Rotación en módulos patrocinados", "Video de presentación en tu perfil", "Métricas de visitas y contactos"],
       highlight: true,
-    },
-    {
-      id: "negocio",
-      name: "Negocio",
-      description: "Más herramientas para vos y tu equipo.",
-      audience: "Para negocios y equipos de servicios.",
-      monthlyPrice: 19900,
-      icon: "briefcase",
-      includes: "Todo lo de Impulso, más",
-      features: ["Página con la marca de tu negocio", "Hasta 3 integrantes del equipo", "2 campañas locales por mes", "Reportes y soporte prioritario"],
-      highlight: false,
     },
   ],
   base: {
@@ -121,16 +118,14 @@ export const PLANES_DEFAULT: PlanesConfig = {
     titulo: "Compará los planes",
     bajada: "La misma base. Distintas formas de hacer crecer tu actividad.",
     filas: [
-      { label: "Perfil, búsquedas y mapa", values: { gratis: "si", contacto: "si", impulso: "si", negocio: "si" } },
-      { label: "Solicitudes y mensajes sin cupos", values: { gratis: "si", contacto: "si", impulso: "si", negocio: "si" } },
-      { label: "Presupuestos, contrataciones y reseñas", values: { gratis: "si", contacto: "si", impulso: "si", negocio: "si" } },
-      { label: "WhatsApp público y contacto directo", values: { gratis: "no", contacto: "si", impulso: "si", negocio: "si" } },
-      { label: "QR y tarjeta digital personalizada", values: { gratis: "no", contacto: "si", impulso: "si", negocio: "si" } },
-      { label: "Visibilidad en espacios patrocinados", values: { gratis: "no", contacto: "no", impulso: "Rotación local", negocio: "Rotación + campañas" } },
-      { label: "Video y métricas del perfil", values: { gratis: "no", contacto: "no", impulso: "si", negocio: "si" } },
-      { label: "Página de negocio y equipo", values: { gratis: "no", contacto: "no", impulso: "no", negocio: "Hasta 3 integrantes" } },
-      { label: "Campañas locales", values: { gratis: "no", contacto: "no", impulso: "no", negocio: "2 por mes" } },
-      { label: "Verificación de identidad", values: { gratis: "Mismo proceso", contacto: "Mismo proceso", impulso: "Mismo proceso", negocio: "Mismo proceso" } },
+      { label: "Perfil, búsquedas y mapa", values: { gratis: "si", premium: "si", "premium-plus": "si" } },
+      { label: "Solicitudes y mensajes sin cupos", values: { gratis: "si", premium: "si", "premium-plus": "si" } },
+      { label: "Presupuestos, contrataciones y reseñas", values: { gratis: "si", premium: "si", "premium-plus": "si" } },
+      { label: "WhatsApp público y contacto directo", values: { gratis: "no", premium: "si", "premium-plus": "si" } },
+      { label: "QR y tarjeta digital personalizada", values: { gratis: "no", premium: "si", "premium-plus": "si" } },
+      { label: "Visibilidad en espacios patrocinados", values: { gratis: "no", premium: "no", "premium-plus": "Rotación local" } },
+      { label: "Video y métricas del perfil", values: { gratis: "no", premium: "no", "premium-plus": "si" } },
+      { label: "Verificación de identidad", values: { gratis: "Mismo proceso", premium: "Mismo proceso", "premium-plus": "Mismo proceso" } },
     ],
     nota: "Los destacados serían espacios patrocinados con rotación local. Ningún plan garantiza contrataciones ni modifica las reseñas o la verificación.",
   },
@@ -180,12 +175,16 @@ export function sanearPlanes(crudo: unknown): PlanesConfig {
     const name = str(p?.name, 40);
     if (!name) return [];
     const precio = Math.round(Number(p?.monthlyPrice));
+    const monthlyPrice = Number.isFinite(precio) ? Math.min(Math.max(precio, 0), 100_000_000) : 0;
+    // Gratis no tiene beneficios pagos; uno pago sin nivel guardado (configuraciones viejas) es Premium.
+    const nivel: NivelPlan = monthlyPrice === 0 ? 0 : Number(p?.nivel) === 2 ? 2 : 1;
     return [{
       id: idDePlan(p?.id, name, usados),
       name,
       description: str(p?.description, 160),
       audience: str(p?.audience, 160),
-      monthlyPrice: Number.isFinite(precio) ? Math.min(Math.max(precio, 0), 100_000_000) : 0,
+      monthlyPrice,
+      nivel,
       icon: (p?.icon in PLAN_ICONOS ? p.icon : "check") as PlanIcono,
       includes: str(p?.includes, 120),
       features: lista(p?.features, LIMITES.features, 120),

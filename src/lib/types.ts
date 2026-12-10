@@ -25,5 +25,7 @@ export type ProCard = {
   /** Atiende urgencias las 24 hs. */
   urgencias24?: boolean;
   featured: boolean;
+  /** Premium Plus vigente: lleva la etiqueta «Destacado». */
+  destacado?: boolean;
   yearsExperience: number;
 };
