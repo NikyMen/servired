@@ -14,6 +14,7 @@ import { MuestraTrabajos } from "@/components/MuestraTrabajos";
 import { CompartirPerfil } from "@/components/CompartirPerfil";
 import { fotoChica } from "@/lib/imagen";
 import { tieneBeneficio } from "@/lib/beneficios";
+import { ESTADOS_TRABAJO_TERMINADO } from "@/lib/trabajo";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +33,10 @@ async function getPro(id: string, dueño = false) {
       workSamples: { orderBy: { createdAt: "desc" }, include: { images: { orderBy: { position: "asc" } } } },
       // Solo para nombrar los rubros de la insignia: el documento nunca sale de acá.
       credentials: { where: { status: "approved" }, select: { category: { select: { name: true } } } },
+      // Terminados por el oferente, calificados o no: la calificación suma, pero
+      // un trabajo hecho cuenta aunque el cliente todavía no haya opinado.
       bookings: {
-        where: { status: "completed" },
+        where: { status: { in: ESTADOS_TRABAJO_TERMINADO } },
         orderBy: { updatedAt: "desc" },
         include: {
           user: { select: { name: true, avatarColor: true } },
@@ -204,7 +207,7 @@ export default async function ProfesionalPage({
                   <h2 className="mt-1 text-lg font-bold text-slate-900">Trabajos realizados</h2>
                 </div>
                 <span className="rounded-full bg-emerald-500/12 px-2.5 py-1 text-xs font-semibold text-pro-dark ring-1 ring-emerald-400/25 ring-inset backdrop-blur-sm">
-                  {pro.bookings.length} completado{pro.bookings.length === 1 ? "" : "s"}
+                  {pro.bookings.length} terminado{pro.bookings.length === 1 ? "" : "s"}
                 </span>
               </div>
               <div className="grid gap-3 md:grid-cols-2">

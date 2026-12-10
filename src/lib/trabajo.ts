@@ -14,6 +14,13 @@ export const PROPOSAL_TTL_DAYS = 5;
 export const PROPOSAL_TTL_MS = PROPOSAL_TTL_DAYS * DIA_MS;
 export const PROPOSAL_TTL_LABEL = `${PROPOSAL_TTL_DAYS} días`;
 
+/**
+ * Estados de un trabajo que el oferente ya terminó. Cuentan como «trabajos
+ * terminados» del perfil aunque el cliente todavía no haya pagado ni
+ * calificado: la calificación suma, pero no es la que dice si se hizo.
+ */
+export const ESTADOS_TRABAJO_TERMINADO = ["finished", "payment_reported", "paid_awaiting_review", "completed"];
+
 export const MIN_ESTIMATED_DAYS = 1;
 export const MAX_ESTIMATED_DAYS = 365;
 

@@ -4,6 +4,7 @@ import { RADIO_KM, haversineKm, puntoDePro, type Punto } from "@/lib/geo";
 import { parseQuery, rankProfessionals, type SearchablePro } from "@/lib/search";
 import { capital } from "@/lib/ubicacion";
 import { tieneBeneficio } from "@/lib/beneficios";
+import { ESTADOS_TRABAJO_TERMINADO } from "@/lib/trabajo";
 
 export type Filtros = { q?: string; categoria?: string; tipo?: "profesional" | "oficio"; urgencias?: boolean };
 
@@ -30,7 +31,7 @@ export async function buscarProfesionales(filtros: Filtros, centro: Punto | null
       include: {
         category: true,
         categoryLinks: { where: { category: { approvalStatus: "approved" } }, include: { category: true } },
-        _count: { select: { bookings: { where: { status: "completed" } }, workSamples: true } },
+        _count: { select: { bookings: { where: { status: { in: ESTADOS_TRABAJO_TERMINADO } } }, workSamples: true } },
         services: { where: { status: "activo" }, select: { title: true, description: true, categoryLabel: true } },
         user: { select: { locality: { select: { id: true, name: true, province: true, latitude: true, longitude: true } } } },
       },
