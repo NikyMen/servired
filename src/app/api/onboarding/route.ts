@@ -11,6 +11,7 @@ import { resolverLocalidad, zonaDe } from "@/lib/localidades";
 import { leerZona } from "@/lib/geo";
 import { notificar } from "@/lib/notificaciones";
 import { crearCredencial } from "@/lib/matriculas";
+import { getConfiguracion } from "@/lib/configuracion";
 
 function value(form: FormData, key: string) { return String(form.get(key) ?? "").trim(); }
 
@@ -73,12 +74,15 @@ export async function POST(req: NextRequest) {
   if (!hasNewAvatar && !session.avatarUrl) return NextResponse.json({ error: "La foto de perfil donde se vea tu cara es obligatoria." }, { status: 422 });
   const dniFront = form.get("dni_front");
   const dniBack = form.get("dni_back");
-  const identityVideo = form.get("identity_video");
-  if (!(dniFront instanceof File) || !dniFront.size || !(dniBack instanceof File) || !dniBack.size || !(identityVideo instanceof File) || !identityVideo.size) return NextResponse.json({ error: "Subí DNI frente, DNI dorso y grabá el video." }, { status: 422 });
-  const videoChallenge = value(form, "videoChallenge");
-  const videoChallengeToken = value(form, "videoChallengeToken");
-  const challengeExpiresAt = videoChallengeExpiry(session.id, videoChallenge, videoChallengeToken);
-  if (!challengeExpiresAt) return NextResponse.json({ error: "La frase del video venció. Volvé a grabarlo." }, { status: 422 });
+  if (!(dniFront instanceof File) || !dniFront.size || !(dniBack instanceof File) || !dniBack.size) return NextResponse.json({ error: "Subí las fotos del DNI de frente y de dorso." }, { status: 422 });
+  // El video de identidad se puede apagar desde Configuración del admin. Manda
+  // lo que diga el servidor ahora, no la pantalla que tenga abierta la persona.
+  const { videoValidacion } = await getConfiguracion();
+  const identityVideo = videoValidacion ? form.get("identity_video") : null;
+  if (videoValidacion && (!(identityVideo instanceof File) || !identityVideo.size)) return NextResponse.json({ error: "Falta el video de identidad. Si no ves dónde grabarlo, recargá la página." }, { status: 422 });
+  const videoChallenge = videoValidacion ? value(form, "videoChallenge") : null;
+  const challengeExpiresAt = videoChallenge ? videoChallengeExpiry(session.id, videoChallenge, value(form, "videoChallengeToken")) : null;
+  if (videoValidacion && !challengeExpiresAt) return NextResponse.json({ error: "La frase del video venció. Volvé a grabarlo." }, { status: 422 });
 
   if (session.professionalId && session.professionalStatus === "approved") {
     const activeJobs = await prisma.booking.count({ where: { professionalId: session.professionalId, status: { in: ACTIVE_JOB_STATUSES } } });
@@ -106,7 +110,7 @@ export async function POST(req: NextRequest) {
     const avatarUrl = hasNewAvatar ? (await saveUpload(avatar as File, { imagesOnly: true })).url : session.avatarUrl!;
     savedDocuments.push({ kind: "dni_front", ...(await saveKycDocument(dniFront, "image")) });
     savedDocuments.push({ kind: "dni_back", ...(await saveKycDocument(dniBack, "image")) });
-    savedDocuments.push({ kind: "identity_video", ...(await saveKycDocument(identityVideo, "video")) });
+    if (identityVideo instanceof File) savedDocuments.push({ kind: "identity_video", ...(await saveKycDocument(identityVideo, "video")) });
 
     const professionalId = await prisma.$transaction(async (tx) => {
       const kyc = await tx.kycCase.upsert({

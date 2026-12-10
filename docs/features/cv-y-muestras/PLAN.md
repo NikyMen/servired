@@ -1,7 +1,21 @@
 # PLAN: Armado de CV y muestras de trabajo en el alta
 
 **Fuente:** documentos del cliente «armado de cv.docx» y «Documento sin título.docx» (tienen el mismo contenido), más un pedido nuestro: subir muestras de trabajos al registrarse.
-**Estado:** Borrador. Falta escribir la SPEC y aprobarla antes de implementar.
+**Estado:** CV implementado el 10/12/2026 (pedido directo del usuario, sin spec). Ver «Lo que se hizo» abajo.
+
+## Lo que se hizo (10/12/2026)
+
+Pedido: «propuesta poner en el perfil», «propuesta x "crear mi CV"», «al crear el CV debería ser como el profesional» y, en «Aceptan dependencia», descargar cada CV, descargar todos y crear usuarios de RRHH.
+
+- **«Crear mi CV» en Mi perfil** (de Busco y de Ofrezco) reemplaza a la casilla de ofertas en relación de dependencia (`MiCvCard`). Terminar el CV anota a la persona en la lista; desde la misma tarjeta puede salir de la lista sin borrar el CV. La casilla del registro y del alta queda, con la aclaración de que el CV se arma después desde Mi perfil.
+- **Como el alta del oferente:** un paso por pantalla, «Paso N de 11», Atrás/Continuar, «Saltear este paso» en los opcionales. Se precarga con el KYC y el perfil de Ofrezco (nombre, teléfono, nacimiento, domicilio, oficio, años, descripción y su trabajo actual). `/mi-cv` y `/pro/mi-cv` son la misma página, cada una con el color de su lado.
+- **Pasos:** los 13 del documento en 11 pantallas (la foto va con los datos personales y la situación laboral con la experiencia). Obligatorios: datos personales, formación, experiencia, modalidad y perfil. Las preguntas filtro van al final de experiencia.
+- **Decisiones 2 a 5:** sexo opcional con «Prefiero no decirlo»; CV adjunto opcional (PDF, DOC o DOCX hasta 5 MB, cifrado en la carpeta privada); **sí se genera el PDF** a partir del formulario (`src/lib/cv-pdf.ts`, con `pdf-lib`), que es lo que se descarga.
+- **Admin, «Aceptan dependencia»:** columna CV con «Descargar CV» (PDF) y el adjunto si hay; «Descargar todos los CV» arma un solo PDF, una hoja nueva por persona. Cada descarga queda en `DocumentAccessLog` (`source: "cv"`).
+- **Usuarios de RRHH** (`UsuarioRrhh`): los crea administración al pie de esa pestaña. Entran por `/admin/entrar` con cookie propia y solo ven esa pestaña y las descargas; `requireAdmin` no los reconoce.
+- **Pendiente de esta etapa:** filtros y exportación a CSV del listado (sección 2, «Admin»).
+
+**Estado anterior:** Borrador. Falta escribir la SPEC y aprobarla antes de implementar.
 
 ---
 

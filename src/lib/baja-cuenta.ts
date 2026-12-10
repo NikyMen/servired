@@ -24,6 +24,7 @@ export async function deleteAccount(userId: string, { forzar = false }: { forzar
     select: {
       avatarUrl: true,
       kycCase: { select: { documents: { select: { filename: true } } } },
+      curriculum: { select: { adjunto: true } },
       professional: {
         select: {
           id: true,
@@ -79,6 +80,8 @@ export async function deleteAccount(userId: string, { forzar = false }: { forzar
   for (const document of user.kycCase?.documents ?? []) {
     await removeKycDocument(document.filename);
   }
+  // El CV propio que adjuntó, si adjuntó uno: misma carpeta privada.
+  if (user.curriculum?.adjunto) await removeKycDocument(user.curriculum.adjunto);
   // Matrículas y certificados: misma carpeta privada que el KYC.
   for (const credencial of user.professional?.credentials ?? []) {
     await removeKycDocument(credencial.filename);

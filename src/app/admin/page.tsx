@@ -14,7 +14,11 @@ import { AdminOrdenPerfiles } from "@/components/AdminOrdenPerfiles";
 import { AdminConversaciones } from "@/components/AdminConversaciones";
 import { AdminPlanes } from "@/components/AdminPlanes";
 import { AdminEstadisticas } from "@/components/estadisticas/AdminEstadisticas";
-import { requireAdmin } from "@/lib/admin";
+import { requirePanel } from "@/lib/admin";
+import { listarCandidatos } from "@/lib/curriculum-server";
+import { AdminEmpleo } from "@/components/AdminEmpleo";
+import { AdminConfiguracion } from "@/components/AdminConfiguracion";
+import { getConfiguracion } from "@/lib/configuracion";
 import { listPreinscriptions } from "@/lib/preinscripciones";
 import { prisma } from "@/lib/prisma";
 import { decryptKyc } from "@/lib/kyc";
@@ -32,11 +36,25 @@ import { geoipConfigurado } from "@/lib/geoip";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Administración" };
 
-const TABS = ["resumen", "estadisticas", "kyc", "matriculas", "denuncias", "usuarios", "conversaciones", "empleo", "trabajos", "catalogo", "orden", "publicidad", "soporte", "localidades", "legales", "planes", "preinscripciones"] as const;
+const SECCION_EMPLEO: AdminSeccion = { tab: "empleo", nombre: "Aceptan dependencia", titulo: "Aceptan ofertas en relación de dependencia", descripcion: "", icono: "💼", grupo: "Comunidad" };
+
+/** El panel de una cuenta de RRHH: solo «Aceptan dependencia», con sus CV. */
+async function PanelRrhh({ nombre }: { nombre: string }) {
+  const candidatos = await listarCandidatos();
+  return (
+    <AdminShell secciones={[{ ...SECCION_EMPLEO, descripcion: `Hola, ${nombre}: ${candidatos.length} ${candidatos.length === 1 ? "persona quiere" : "personas quieren"} recibir ofertas laborales en relación de dependencia.` }]} activa="empleo" rotulo="Recursos Humanos">
+      <AdminEmpleo candidatos={candidatos} usuariosRrhh={null} />
+    </AdminShell>
+  );
+}
+
+const TABS = ["resumen", "estadisticas", "kyc", "matriculas", "denuncias", "usuarios", "conversaciones", "empleo", "trabajos", "catalogo", "orden", "publicidad", "soporte", "localidades", "legales", "planes", "configuracion", "preinscripciones"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ tab?: string; c?: string; q?: string; p?: string }> }) {
-  await requireAdmin();
+  const acceso = await requirePanel();
+  // RRHH ve su propio panel, de una sola pestaña: nada de lo de abajo se carga.
+  if (acceso.rol === "rrhh") return <PanelRrhh nombre={acceso.name} />;
   const { tab: rawTab, c: conversacionId, q: buscarConversacion, p: rawPeriodo } = await searchParams;
   // "todo" era la pestaña vieja que mostraba todo junto: ahora cae al resumen.
   const tab: Tab = (TABS as readonly string[]).includes(rawTab ?? "") ? (rawTab as Tab) : "resumen";
@@ -56,17 +74,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     getSoporteConfig(),
     listarLocalidadesAdmin(),
     prisma.credential.findMany({ orderBy: [{ status: "asc" }, { createdAt: "desc" }], take: 100, include: { professional: { select: { name: true } }, category: { select: { name: true } } } }),
-    // Quienes tildaron "ofertas en relación de dependencia": al registrarse o en su perfil pro.
-    prisma.user.findMany({
-      where: { ofertasDependencia: true },
-      orderBy: { ofertasDependenciaAt: "desc" },
-      select: {
-        id: true, name: true, email: true, ofertasDependenciaAt: true, accountStatus: true,
-        locality: { select: { name: true, province: true } },
-        kycCase: { select: { phone: true } },
-        professional: { select: { id: true, providerType: true, profileStatus: true, headline: true, phone: true, categoryLinks: { select: { category: { select: { name: true } } } } } },
-      },
-    }),
+    // Quienes piden ofertas en relación de dependencia (con «Crear mi CV» o la casilla), con su CV.
+    listarCandidatos(),
   ]);
 
   const soporteEnv = soporteDelEnv();
@@ -98,6 +107,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const periodo: Periodo = rawPeriodo && rawPeriodo in PERIODOS ? (rawPeriodo as Periodo) : "7";
   const estadisticas = tab === "estadisticas" ? await Promise.all([calcularEstadisticas(periodo), enLineaAhora()]) : null;
   const planes = tab === "planes" ? await getPlanesConfig().then(({ updatedAt, ...config }) => ({ config, updatedAt })) : null;
+  const configuracion = tab === "configuracion" ? await getConfiguracion() : null;
+  const usuariosRrhh = tab === "empleo"
+    ? (await prisma.usuarioRrhh.findMany({ orderBy: { createdAt: "asc" } })).map((u) => ({ id: u.id, name: u.name, email: u.email, creado: formatDate(u.createdAt), ultimoIngreso: u.lastLoginAt ? formatDateTime(u.lastLoginAt) : null }))
+    : null;
   const suscripciones = tab === "planes" ? await prisma.suscripcion.findMany({ where: { status: { not: "pendiente" } }, orderBy: { createdAt: "desc" }, take: 200, include: { professional: { select: { name: true } } } }) : [];
 
   const secciones: AdminSeccion[] = [
@@ -108,7 +121,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     { tab: "denuncias", nombre: "Denuncias", titulo: "Denuncias", descripcion: "Imágenes y conversaciones reportadas por la comunidad.", icono: "🚩", grupo: "Revisión", pendientes: pendingReports },
     { tab: "usuarios", nombre: "Usuarios", titulo: "Usuarios y oferentes", descripcion: "Las últimas 50 altas, con su estado de cuenta. Ocultar saca su perfil o sus solicitudes de todo el sitio, sin borrar nada; Eliminar borra la cuenta para siempre y pide la contraseña de administración.", icono: "👥", grupo: "Comunidad" },
     { tab: "conversaciones", nombre: "Conversaciones", titulo: "Conversaciones", descripcion: "Los chats entre clientes y oferentes, para leerlos. Es solo lectura: desde acá no se puede mandar ningún mensaje.", icono: "🗨️", grupo: "Comunidad" },
-    { tab: "empleo", nombre: "Aceptan dependencia", titulo: "Perfiles que aceptan ofertas en relación de dependencia", descripcion: `${buscanEmpleo.length} ${buscanEmpleo.length === 1 ? "perfil tildó" : "perfiles tildaron"} que, además de las oportunidades de su oficio, quieren recibir ofertas laborales en relación de dependencia.`, icono: "💼", grupo: "Comunidad" },
+    { ...SECCION_EMPLEO, descripcion: `${buscanEmpleo.length} ${buscanEmpleo.length === 1 ? "persona quiere" : "personas quieren"} recibir ofertas laborales en relación de dependencia. Descargá sus CV y creá usuarios de RRHH.` },
     { tab: "trabajos", nombre: "Trabajos", titulo: "Trabajos y propuestas", descripcion: "Actividad reciente del marketplace y estados comerciales.", icono: "🧰", grupo: "Comunidad" },
     { tab: "preinscripciones", nombre: "Preinscripciones", titulo: "Preinscripciones", descripcion: `${preinscriptions.length} contactos únicos captados antes del lanzamiento.`, icono: "📇", grupo: "Comunidad" },
     { tab: "publicidad", nombre: "Publicidad", titulo: "Publicidad del sitio", descripcion: "12 lugares y son todos: 3 al costado izquierdo, 3 al derecho y 6 debajo de la portada. Todas las placas son iguales; cambiar una de lugar es un botón.", icono: "🖼️", grupo: "Portada" },
@@ -118,6 +131,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     { tab: "localidades", nombre: "Localidades", titulo: "Localidades", descripcion: "Las que se pueden elegir al darse de alta, y el punto de cada una en el mapa.", icono: "📍", grupo: "Sitio" },
     { tab: "legales", nombre: "Legales", titulo: "Términos y condiciones", descripcion: "El texto que acepta toda cuenta al entrar.", icono: "📜", grupo: "Sitio" },
     { tab: "planes", nombre: "Planes", titulo: "Planes para oferentes", descripcion: "Todo lo que muestra /planes: textos, planes, precios, la tabla comparativa y las preguntas. Con MP_SUSCRIPCIONES_ACCESS_TOKEN cargado, los planes pagos se contratan por Mercado Pago; un precio nuevo vale para las suscripciones que se hagan desde ahí.", icono: "💳", grupo: "Sitio" },
+    { tab: "configuracion", nombre: "Configuración", titulo: "Configuración", descripcion: "Opciones del sitio que se prenden y se apagan. Cada una explica qué cambia.", icono: "⚙️", grupo: "Sitio" },
   ];
 
   return (
@@ -192,49 +206,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       {tab === "conversaciones" && <AdminConversaciones conversacionId={conversacionId} buscar={buscarConversacion} />}
 
-      {tab === "empleo" && (
-        buscanEmpleo.length === 0 ? (
-          <div className="adm-card adm-card-pad text-sm text-slate-500">Todavía ningún perfil tildó «¿Además de las oportunidades vinculadas a tu oficio, te gustaría recibir ofertas laborales en relación de dependencia?». Aparece al registrarse como oficio o profesional, al completar el alta pro y en Mi perfil del pro.</div>
-        ) : (
-          <div className="adm-card overflow-x-auto">
-            <table className="adm-table min-w-[860px]">
-              <thead>
-                <tr><th>Persona</th><th>Contacto</th><th>Oferente</th><th>Rubros</th><th>Localidad</th><th>Desde</th></tr>
-              </thead>
-              <tbody>
-                {buscanEmpleo.map((persona) => {
-                  const telefono = persona.kycCase?.phone || persona.professional?.phone || null;
-                  const rubros = persona.professional?.categoryLinks.map((link) => link.category.name).join(", ");
-                  return (
-                    <tr key={persona.id}>
-                      <td>
-                        <p className="font-semibold text-slate-900">{persona.name}</p>
-                        {persona.professional?.headline && <p className="text-xs text-slate-500">{persona.professional.headline}</p>}
-                      </td>
-                      <td>
-                        <a href={`mailto:${persona.email}`} className="block text-indigo-700 hover:underline">{persona.email}</a>
-                        {telefono ? <span className="text-xs text-slate-600">{telefono}</span> : <span className="text-xs text-slate-400">Sin teléfono todavía</span>}
-                      </td>
-                      <td>
-                        {persona.professional ? (
-                          <span className={`adm-badge ${persona.professional.profileStatus === "approved" ? "adm-badge-ok" : "adm-badge-warn"}`}>
-                            {persona.professional.providerType === "profesional" ? "Profesional" : "Oficio"} · {persona.professional.profileStatus === "approved" ? "aprobado" : persona.professional.profileStatus === "pending" ? "en revisión" : persona.professional.profileStatus}
-                          </span>
-                        ) : (
-                          <span className="adm-badge">Alta sin completar</span>
-                        )}
-                      </td>
-                      <td className="max-w-[16rem] text-slate-600">{rubros || "—"}</td>
-                      <td className="text-slate-600">{persona.locality ? `${persona.locality.name}, ${persona.locality.province}` : "—"}</td>
-                      <td className="text-slate-500">{persona.ofertasDependenciaAt ? formatDate(persona.ofertasDependenciaAt) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )
-      )}
+      {tab === "empleo" && <AdminEmpleo candidatos={buscanEmpleo} usuariosRrhh={usuariosRrhh} />}
 
       {tab === "trabajos" && (
         <div className="adm-card overflow-x-auto">
@@ -330,6 +302,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       {tab === "orden" && <AdminOrdenPerfiles rows={await listarOrdenPerfiles()} />}
 
       {tab === "publicidad" && <AdminPublicidad ads={serializedAds} />}
+
+      {configuracion && <AdminConfiguracion initial={{ videoValidacion: configuracion.videoValidacion }} editado={configuracion.updatedAt ? formatDateTime(configuracion.updatedAt) : null} />}
 
       {tab === "soporte" && (
         <div className="space-y-3">

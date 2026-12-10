@@ -6,9 +6,12 @@ import { headers } from "next/headers";
 import { FRENO_ADMIN_IP, frenoLogin, ipCliente, mensajeFrenado } from "@/lib/intentos";
 import {
   createAdminSession,
+  createRrhhSession,
   destroyAdminSession,
   isAdminConfigured,
 } from "@/lib/admin";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { getConfiguracion, guardarConfiguracion, type Configuracion } from "@/lib/configuracion";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
@@ -48,14 +51,50 @@ export async function loginAdminAction(
   const espera = frenoLogin.frenado(clave, FRENO_ADMIN_IP);
   if (espera) return { error: mensajeFrenado(espera) };
 
-  if (email !== configuredEmail || password !== process.env.ADMIN_PASSWORD) {
-    frenoLogin.fallo(clave, FRENO_ADMIN_IP);
-    return { error: "Email o contraseña incorrectos." };
+  if (email === configuredEmail && password === process.env.ADMIN_PASSWORD) {
+    frenoLogin.limpiar(clave);
+    await createAdminSession();
+    redirect("/admin");
   }
-  frenoLogin.limpiar(clave);
 
-  await createAdminSession();
-  redirect("/admin");
+  // Recursos Humanos entra por la misma pantalla con su cuenta, y cae directo
+  // en lo único que puede ver.
+  const rrhh = email && email !== configuredEmail ? await prisma.usuarioRrhh.findUnique({ where: { email } }) : null;
+  if (rrhh && (await verifyPassword(password, rrhh.passwordHash))) {
+    frenoLogin.limpiar(clave);
+    await prisma.usuarioRrhh.update({ where: { id: rrhh.id }, data: { lastLoginAt: new Date() } });
+    await createRrhhSession(rrhh.id);
+    redirect("/admin?tab=empleo");
+  }
+
+  frenoLogin.fallo(clave, FRENO_ADMIN_IP);
+  return { error: "Email o contraseña incorrectos." };
+}
+
+export type UsuarioRrhhState = { ok?: string; error?: string } | undefined;
+
+/** Alta de una cuenta de Recursos Humanos, desde «Aceptan dependencia». */
+export async function crearUsuarioRrhhAction(_prev: UsuarioRrhhState, formData: FormData): Promise<UsuarioRrhhState> {
+  await requireAdmin();
+  const name = text(formData, "name").slice(0, 80);
+  const email = text(formData, "email").toLowerCase().slice(0, 120);
+  const password = String(formData.get("password") ?? "");
+  if (name.length < 2) return { error: "Escribí el nombre de la persona o del área." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el email." };
+  if (email === (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase()) return { error: "Ese email ya es el de administración." };
+  if (password.length < 10) return { error: "La contraseña tiene que tener al menos 10 caracteres." };
+  if (await prisma.usuarioRrhh.findUnique({ where: { email } })) return { error: "Ya hay una cuenta de RRHH con ese email." };
+  await prisma.usuarioRrhh.create({ data: { name, email, passwordHash: await hashPassword(password) } });
+  revalidatePath("/admin");
+  return { ok: `Listo: ${name} entra por /admin/entrar con ${email} y la contraseña que cargaste.` };
+}
+
+/** Baja de una cuenta de RRHH: su sesión deja de valer en el próximo pedido. */
+export async function eliminarUsuarioRrhhAction(formData: FormData) {
+  await requireAdmin();
+  const id = text(formData, "id");
+  if (id) await prisma.usuarioRrhh.deleteMany({ where: { id } });
+  revalidatePath("/admin");
 }
 
 /**
@@ -303,6 +342,19 @@ export async function saveSoporteAction(_previous: SoporteState, formData: FormD
   if ("error" in result) return { error: result.error, values };
   // El botón está en los layouts de todo el sitio.
   revalidatePath("/", "layout");
+  return { ok: true, values };
+}
+
+export type ConfiguracionState = { ok?: boolean; values: Configuracion } | undefined;
+
+/** «Configuración»: opciones del sitio que se prenden y se apagan. */
+export async function guardarConfiguracionAction(_previous: ConfiguracionState, formData: FormData): Promise<ConfiguracionState> {
+  await requireAdmin();
+  await guardarConfiguracion({ videoValidacion: formData.get("videoValidacion") === "on" });
+  const { updatedAt: _editado, ...values } = await getConfiguracion();
+  // El alta de oferente lee la opción al armar la página.
+  revalidatePath("/admin");
+  revalidatePath("/pro");
   return { ok: true, values };
 }
 

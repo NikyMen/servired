@@ -55,6 +55,9 @@ model User {
   /// Perfil público de Ofrezco, creado recién al iniciar ese alta.
   professional Professional?
 
+  /// CV para ofertas en relación de dependencia («Crear mi CV» en el perfil).
+  curriculum Curriculum?
+
   sessions           Session[]
   conversations      Conversation[]
   bookings           Booking[]
@@ -836,9 +839,46 @@ model SiteText {
 /// Cada vez que administración abre un DNI, video o matrícula queda una fila.
 /// Sin relaciones a propósito: si la cuenta se da de baja, el registro de
 /// quién miró sus documentos sigue estando.
+/// CV que arma la persona desde su perfil para recibir ofertas en relación de
+/// dependencia. Lo puede hacer cualquier cuenta, oferente o no. Al terminarlo,
+/// la cuenta queda en «Aceptan dependencia» de administración, donde se
+/// descarga en PDF.
+model Curriculum {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Todo el formulario como JSON (forma y reglas en src/lib/curriculum.ts):
+  /// los pasos los define el cliente y cambian; nada de esto se filtra en SQL.
+  datos String @default("{}")
+
+  /// CV propio opcional (PDF, DOC o DOCX), cifrado en la carpeta privada del KYC.
+  adjunto       String?
+  adjuntoNombre String?
+  adjuntoTipo   String?
+  adjuntoSize   Int?
+
+  /// Null = borrador: todavía no tocó «Finalizar».
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// Cuenta de Recursos Humanos. Entra por /admin/entrar, pero solo ve «Aceptan
+/// dependencia» y descarga los CV: nada de KYC, usuarios ni configuración.
+/// Las crea administración desde esa misma pestaña.
+model UsuarioRrhh {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+}
+
 model DocumentAccessLog {
   id           String   @id @default(cuid())
-  source       String // kyc | credential
+  source       String // kyc | credential | cv
   documentId   String
   documentKind String // dni_front | dni_back | identity_video | el kind de la matrícula
   ownerUserId  String?

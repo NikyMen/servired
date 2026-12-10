@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PDFDocument } from "pdf-lib";
+import { cvVacio, edad, experienciaVacia, leerCv, normalizarCv, primerPasoIncompleto, validarPaso, type DatosCv } from "../src/lib/curriculum";
+import { armarPdfCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
+import { ESTADOS_TRABAJO_TERMINADO } from "../src/lib/trabajo";
+
+const hoy = new Date("2026-12-10T12:00:00");
+
+function cvCompleto(): DatosCv {
+  return {
+    ...cvVacio(),
+    nombre: "Juana", apellido: "Pérez Gómez", nacimiento: "1990-05-20", email: "juana@example.com", telefono: "379 4123456", direccion: "San Martín 1234", localidad: "Corrientes, Corrientes",
+    nivelEducativo: "Terciario", estudios: [{ titulo: "Técnica en Administración", institucion: "Instituto Tecnológico", inicio: "2010", estado: "Completo" }],
+    trabajaActualmente: "Sí", tieneExperiencia: "Sí",
+    experiencias: [{ ...experienciaVacia(), empresa: "Ferretería Centro", puesto: "Encargada de ventas", desde: "2018-03", actual: true, tareas: "Atención al público, caja y stock." }],
+    modalidad: "Presencial", jornada: "Completa",
+    perfil: "Trabajo hace ocho años en atención al público y manejo de equipos chicos; busco crecer en un puesto de supervisión.",
+  };
+}
+
+test("un CV completo pasa todos los pasos", () => {
+  assert.equal(primerPasoIncompleto(cvCompleto(), hoy), null);
+});
+
+test("los pasos obligatorios frenan con un mensaje claro", () => {
+  const d = cvCompleto();
+  assert.match(validarPaso("personales", { ...d, apellido: " " }, hoy)!, /apellido/);
+  assert.match(validarPaso("personales", { ...d, nacimiento: "2015-01-01" }, hoy)!, /16 años/);
+  assert.match(validarPaso("personales", { ...d, telefono: "123" }, hoy)!, /teléfono/);
+  assert.match(validarPaso("formacion", { ...d, nivelEducativo: "" }, hoy)!, /nivel educativo/);
+  assert.match(validarPaso("modalidad", { ...d, jornada: "" }, hoy)!, /jornada/);
+  assert.match(validarPaso("perfil", { ...d, perfil: "Corto" }, hoy)!, /faltan 45 caracteres/);
+  assert.equal(primerPasoIncompleto({ ...d, modalidad: "" }, hoy)?.paso, "modalidad");
+});
+
+test("la experiencia pide fechas salvo en el trabajo actual, y sin experiencia no pide lista", () => {
+  const d = cvCompleto();
+  const pasada = { ...d.experiencias[0], actual: false, hasta: "" };
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [pasada] }, hoy)!, /experiencia 1/);
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2017-01" }] }, hoy)!, /experiencia 1/, "egreso antes del ingreso");
+  assert.equal(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2020-12" }] }, hoy), null);
+  assert.equal(validarPaso("experiencia", { ...d, tieneExperiencia: "No", experiencias: [] }, hoy), null);
+  assert.match(validarPaso("experiencia", { ...d, trabajaActualmente: "" }, hoy)!, /trabajando/);
+});
+
+test("los pasos opcionales vacíos no frenan, pero un ítem a medias sí", () => {
+  const d = cvCompleto();
+  assert.equal(validarPaso("cursos", d, hoy), null);
+  assert.equal(validarPaso("idiomas", d, hoy), null);
+  assert.match(validarPaso("idiomas", { ...d, idiomas: [{ idioma: "Inglés", nivel: "" }] }, hoy)!, /idioma 1/);
+  assert.match(validarPaso("disponibilidad", { ...d, licencia: "Sí" }, hoy)!, /categoría/);
+});
+
+test("la edad cuenta el cumpleaños de este año", () => {
+  assert.equal(edad("1990-12-10", hoy), 36);
+  assert.equal(edad("1990-12-11", hoy), 35);
+  assert.equal(edad("cualquier cosa", hoy), null);
+});
+
+test("el saneado descarta opciones inventadas, recorta y no explota con basura", () => {
+  const d = normalizarCv({ nombre: "x".repeat(500), sexo: "Helicóptero", modalidad: "Remoto", estudios: Array.from({ length: 30 }, () => ({ titulo: "T" })), experiencias: [{ empresa: "A", desde: "2020-13", actual: true, hasta: "2021-01" }], herramientas: { Excel: "Avanzado", Word: "Experto" } });
+  assert.equal(d.nombre.length, 60);
+  assert.equal(d.sexo, "");
+  assert.equal(d.modalidad, "Remoto");
+  assert.equal(d.estudios.length, 10);
+  assert.equal(d.experiencias[0].desde, "", "mes 13 no es una fecha");
+  assert.equal(d.experiencias[0].hasta, "", "el trabajo actual no tiene egreso");
+  assert.equal(d.herramientas.Excel, "Avanzado");
+  assert.equal(d.herramientas.Word, "");
+  assert.deepEqual(leerCv("{roto"), cvVacio());
+});
+
+test("el PDF solo usa caracteres que entienden sus fuentes y corta renglones por ancho", () => {
+  assert.equal(limpiarParaPdf("Ñandú «ok» 👷‍♂️ – bien"), "Ñandú «ok»  – bien");
+  const fuente = { widthOfTextAtSize: (t: string, tamano: number) => t.length * tamano * 0.5 };
+  const lineas = renglones("uno dos tres cuatro cinco", fuente, 10, 50);
+  assert.ok(lineas.every((l) => l.length * 5 <= 50));
+  assert.equal(lineas.join(" "), "uno dos tres cuatro cinco");
+  assert.ok(renglones("https://servired.example/profesionales/abcdefghijklmnop", fuente, 10, 50).every((l) => l.length <= 10), "una palabra larga se parte");
+});
+
+test("el PDF de varios CV tiene una hoja nueva por persona", async () => {
+  const base = { actualizado: hoy, foto: null, adjunto: null, servired: null };
+  const servired = { oficio: "Electricista", tipo: "Oficio", rubros: ["Electricidad"], calificacion: { promedio: 4.8, opiniones: 5 }, trabajos: 7, muestras: 2, perfilUrl: "https://servired.example/profesionales/x" };
+  const pdf = await armarPdfCv([{ ...base, datos: cvCompleto() }, { ...base, datos: { ...cvCompleto(), nombre: "Pedro" }, servired, adjunto: "mi-cv.pdf" }]);
+  const leido = await PDFDocument.load(pdf);
+  assert.equal(leido.getPageCount(), 2);
+});
+
+test("cuentan como terminados los trabajos que el oferente cerró, aunque no estén calificados", () => {
+  for (const estado of ["finished", "payment_reported", "paid_awaiting_review", "completed"]) assert.ok(ESTADOS_TRABAJO_TERMINADO.includes(estado), estado);
+  for (const estado of ["requested", "in_progress", "cancelled"]) assert.ok(!ESTADOS_TRABAJO_TERMINADO.includes(estado), estado);
+});
+
+test("la configuración del sitio arranca pidiendo el video y no se rompe con basura", async () => {
+  const { sanearConfiguracion, CONFIGURACION_DEFAULT } = await import("../src/lib/configuracion");
+  assert.deepEqual(sanearConfiguracion(null), CONFIGURACION_DEFAULT);
+  assert.equal(CONFIGURACION_DEFAULT.videoValidacion, true);
+  assert.equal(sanearConfiguracion({ videoValidacion: false }).videoValidacion, false);
+  assert.equal(sanearConfiguracion({ videoValidacion: "no" }).videoValidacion, true, "solo un booleano la apaga");
+});

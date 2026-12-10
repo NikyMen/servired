@@ -1,0 +1,161 @@
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+import sharp from "sharp";
+import { prisma } from "@/lib/prisma";
+import { cvVacio, experienciaVacia, leerCv, type DatosCv } from "@/lib/curriculum";
+import { ESTADOS_TRABAJO_TERMINADO } from "@/lib/trabajo";
+import { UPLOAD_URL } from "@/lib/uploads";
+import type { CvParaPdf } from "@/lib/cv-pdf";
+
+/**
+ * El CV recién empezado sale de lo que ServiRed ya sabe de la persona, igual
+ * que el perfil del oferente: nombre, teléfono, nacimiento y domicilio del
+ * KYC; oficio, años y descripción del perfil de Ofrezco. Así quien ya hizo el
+ * alta no vuelve a escribir lo mismo y el CV arranca «como el profesional».
+ */
+export async function precargaCv(userId: string): Promise<DatosCv> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      name: true, email: true,
+      locality: { select: { name: true, province: true } },
+      kycCase: { select: { legalName: true, phone: true, birthDate: true, address: true } },
+      professional: { select: { headline: true, bio: true, businessName: true, yearsExperience: true, phone: true } },
+    },
+  });
+  const datos = cvVacio();
+  if (!user) return datos;
+  const [nombre, ...apellido] = (user.kycCase?.legalName || user.name).trim().split(/\s+/);
+  datos.nombre = nombre ?? "";
+  datos.apellido = apellido.join(" ");
+  datos.email = user.email;
+  datos.telefono = user.kycCase?.phone || user.professional?.phone || "";
+  datos.nacimiento = user.kycCase ? user.kycCase.birthDate.toISOString().slice(0, 10) : "";
+  datos.direccion = user.kycCase?.address ?? "";
+  datos.localidad = user.locality ? `${user.locality.name}, ${user.locality.province}` : "";
+  const pro = user.professional;
+  if (pro) {
+    datos.perfil = (pro.bio ?? "").slice(0, 1000);
+    datos.aniosExperiencia = pro.yearsExperience > 0 ? String(Math.min(99, pro.yearsExperience)) : "";
+    datos.tieneExperiencia = "Sí";
+    // Su trabajo de hoy, el de ServiRed: solo le faltan las fechas.
+    datos.experiencias = [{ ...experienciaVacia(), empresa: pro.businessName || "Por cuenta propia", puesto: pro.headline, actual: true, tareas: (pro.bio ?? "").slice(0, 600) }];
+  }
+  return datos;
+}
+
+/** El CV guardado, o el precargado si todavía no empezó uno. */
+export async function cvParaEditar(userId: string) {
+  const fila = await prisma.curriculum.findUnique({ where: { userId } });
+  if (!fila) return { datos: await precargaCv(userId), completo: false, adjunto: null, actualizado: null };
+  const datos = leerCv(fila.datos);
+  // El correo es el de la cuenta: si lo cambió, el CV lo sigue.
+  const cuenta = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  if (cuenta) datos.email = cuenta.email;
+  return {
+    datos,
+    completo: Boolean(fila.completedAt),
+    adjunto: fila.adjunto ? { nombre: fila.adjuntoNombre ?? "CV", size: fila.adjuntoSize ?? 0 } : null,
+    actualizado: fila.updatedAt.toISOString(),
+  };
+}
+
+/** Lo que muestra la tarjeta «Mi CV» del perfil. */
+export async function estadoCv(userId: string) {
+  const [fila, cuenta] = await Promise.all([
+    prisma.curriculum.findUnique({ where: { userId }, select: { completedAt: true, updatedAt: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { ofertasDependencia: true } }),
+  ]);
+  return {
+    estado: !fila ? ("sin" as const) : fila.completedAt ? ("completo" as const) : ("borrador" as const),
+    actualizado: fila?.updatedAt.toISOString() ?? null,
+    ofertas: cuenta?.ofertasDependencia ?? false,
+  };
+}
+
+/** «Aceptan dependencia» de administración: quienes quieren ofertas, con su CV. */
+export async function listarCandidatos() {
+  return prisma.user.findMany({
+    where: { ofertasDependencia: true },
+    orderBy: { ofertasDependenciaAt: "desc" },
+    select: {
+      id: true, name: true, email: true, ofertasDependenciaAt: true, accountStatus: true,
+      locality: { select: { name: true, province: true } },
+      kycCase: { select: { phone: true } },
+      professional: { select: { id: true, providerType: true, profileStatus: true, headline: true, phone: true, categoryLinks: { select: { category: { select: { name: true } } } } } },
+      curriculum: { select: { completedAt: true, updatedAt: true, adjunto: true, adjuntoNombre: true } },
+    },
+  });
+}
+
+function appUrl() {
+  return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+}
+
+/** La foto de perfil chica y en JPG, que es lo que entiende el PDF. */
+async function fotoParaPdf(url: string | null | undefined) {
+  if (!url || !UPLOAD_URL.test(url)) return null;
+  try {
+    const archivo = await readFile(path.join(process.cwd(), "public", "uploads", path.basename(url)));
+    return await sharp(archivo).rotate().resize(240, 240, { fit: "cover" }).jpeg({ quality: 82 }).toBuffer();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Todo lo que lleva el PDF de cada persona. Solo los CV terminados: un
+ * borrador a medias no se manda a una empresa. Si es oferente aprobado, suma
+ * lo que mostró en ServiRed (oficio, rubros, calificación y trabajos).
+ */
+export async function cvsParaPdf(userIds: string[]): Promise<(CvParaPdf & { userId: string })[]> {
+  const filas = await prisma.curriculum.findMany({
+    where: { userId: { in: userIds }, completedAt: { not: null } },
+    select: {
+      userId: true, datos: true, updatedAt: true, adjuntoNombre: true,
+      user: {
+        select: {
+          email: true, avatarUrl: true,
+          professional: {
+            select: {
+              id: true, headline: true, providerType: true, profileStatus: true, avatarUrl: true, rating: true, reviewsCount: true, yearsExperience: true,
+              categoryLinks: { select: { category: { select: { name: true } } } },
+              _count: { select: { bookings: { where: { status: { in: ESTADOS_TRABAJO_TERMINADO } } }, workSamples: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const orden = new Map(userIds.map((id, i) => [id, i]));
+  filas.sort((a, b) => (orden.get(a.userId) ?? 0) - (orden.get(b.userId) ?? 0));
+  return Promise.all(filas.map(async (fila) => {
+    const datos = leerCv(fila.datos);
+    datos.email = fila.user.email;
+    const pro = fila.user.professional?.profileStatus === "approved" ? fila.user.professional : null;
+    return {
+      userId: fila.userId,
+      datos,
+      actualizado: fila.updatedAt,
+      foto: await fotoParaPdf(fila.user.avatarUrl || fila.user.professional?.avatarUrl),
+      adjunto: fila.adjuntoNombre,
+      servired: pro
+        ? {
+            oficio: pro.headline,
+            tipo: pro.providerType === "profesional" ? "Profesional" : "Oficio",
+            rubros: pro.categoryLinks.map((link) => link.category.name),
+            calificacion: pro.reviewsCount > 0 ? { promedio: pro.rating, opiniones: pro.reviewsCount } : null,
+            trabajos: pro._count.bookings,
+            muestras: pro._count.workSamples,
+            perfilUrl: `${appUrl()}/profesionales/${pro.id}`,
+          }
+        : null,
+    };
+  }));
+}
+
+/** Nombre de archivo sin acentos ni espacios: «CV-Juan-Perez.pdf». */
+export function nombreArchivoCv(datos: Pick<DatosCv, "nombre" | "apellido">) {
+  const base = `${datos.nombre} ${datos.apellido}`.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `CV-${base || "ServiRed"}.pdf`;
+}

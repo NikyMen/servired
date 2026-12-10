@@ -1,0 +1,298 @@
+/**
+ * El CV para ofertas en relación de dependencia: forma de los datos, pasos y
+ * reglas. Sin base de datos ni Node: lo usan el formulario (cliente), la API y
+ * el PDF, así que la misma regla valida en los tres lados.
+ *
+ * Los pasos salen del documento «armado de cv» del cliente. Los marcados como
+ * obligatorios ahí (datos personales, formación, experiencia, modalidad y el
+ * perfil) son los únicos que frenan el «Continuar»; el resto se puede dejar
+ * vacío. La foto y la situación laboral van dentro de otros pasos para no
+ * tener pantallas de una sola pregunta.
+ */
+
+export const NIVELES_EDUCATIVOS = ["Primario", "Secundario", "Terciario", "Universitario", "Posgrado"] as const;
+export const ESTADOS_ESTUDIO = ["Completo", "En curso", "Incompleto"] as const;
+export const HERRAMIENTAS = ["Excel", "Word", "PowerPoint", "Outlook"] as const;
+export const NIVELES_HERRAMIENTA = ["No uso", "Básico", "Intermedio", "Avanzado"] as const;
+export const NIVELES_IDIOMA = ["Básico", "Intermedio", "Avanzado", "Nativo"] as const;
+export const SEXOS = ["Masculino", "Femenino", "Otro", "Prefiero no decirlo"] as const;
+export const VIAJAR = ["Sí", "No", "Ocasionalmente"] as const;
+export const MODALIDADES = ["Presencial", "Remoto", "Híbrido", "Indistinto"] as const;
+export const JORNADAS = ["Completa", "Media", "Ambas"] as const;
+export const SI_NO = ["Sí", "No"] as const;
+
+export type Herramienta = (typeof HERRAMIENTAS)[number];
+export type SiNo = "" | (typeof SI_NO)[number];
+
+export type Estudio = { titulo: string; institucion: string; inicio: string; estado: string };
+export type Curso = { nombre: string; institucion: string; anio: string };
+export type Idioma = { idioma: string; nivel: string };
+export type Experiencia = { empresa: string; puesto: string; desde: string; hasta: string; actual: boolean; tareas: string };
+
+export type DatosCv = {
+  nombre: string;
+  apellido: string;
+  /** AAAA-MM-DD, del selector de fecha. */
+  nacimiento: string;
+  sexo: string;
+  email: string;
+  telefono: string;
+  direccion: string;
+  localidad: string;
+
+  nivelEducativo: string;
+  estudios: Estudio[];
+  cursos: Curso[];
+
+  herramientas: Record<Herramienta, string>;
+  software: string;
+  idiomas: Idioma[];
+
+  viajar: string;
+  licencia: SiNo;
+  licenciaCategoria: string;
+  vehiculo: SiNo;
+
+  trabajaActualmente: SiNo;
+  tieneExperiencia: SiNo;
+  experiencias: Experiencia[];
+  personasACargo: SiNo;
+  personasACargoDetalle: string;
+
+  /** Preguntas filtro que recomienda el cliente al final del documento. */
+  aniosExperiencia: string;
+  lideroEquipos: SiNo;
+  cantidadACargo: string;
+  supervision: SiNo;
+
+  modalidad: string;
+  jornada: string;
+  perfil: string;
+};
+
+export const PASOS_CV = [
+  { id: "personales", titulo: "Datos personales", obligatorio: true },
+  { id: "formacion", titulo: "Formación académica", obligatorio: true },
+  { id: "cursos", titulo: "Cursos y capacitaciones", obligatorio: false },
+  { id: "herramientas", titulo: "Herramientas informáticas", obligatorio: false },
+  { id: "idiomas", titulo: "Idiomas", obligatorio: false },
+  { id: "disponibilidad", titulo: "Disponibilidad", obligatorio: false },
+  { id: "experiencia", titulo: "Experiencia laboral", obligatorio: true },
+  { id: "modalidad", titulo: "Modalidad de trabajo", obligatorio: true },
+  { id: "perfil", titulo: "Perfil profesional", obligatorio: true },
+  { id: "adjunto", titulo: "CV adjunto", obligatorio: false },
+  { id: "revision", titulo: "Revisión", obligatorio: true },
+] as const;
+
+export type PasoCv = (typeof PASOS_CV)[number]["id"];
+
+export const MAX_ITEMS = 10;
+export const PERFIL_MIN = 50;
+export const PERFIL_MAX = 1000;
+
+export function cvVacio(): DatosCv {
+  return {
+    nombre: "", apellido: "", nacimiento: "", sexo: "", email: "", telefono: "", direccion: "", localidad: "",
+    nivelEducativo: "", estudios: [], cursos: [],
+    herramientas: { Excel: "", Word: "", PowerPoint: "", Outlook: "" }, software: "", idiomas: [],
+    viajar: "", licencia: "", licenciaCategoria: "", vehiculo: "",
+    trabajaActualmente: "", tieneExperiencia: "", experiencias: [], personasACargo: "", personasACargoDetalle: "",
+    aniosExperiencia: "", lideroEquipos: "", cantidadACargo: "", supervision: "",
+    modalidad: "", jornada: "", perfil: "",
+  };
+}
+
+export const estudioVacio = (): Estudio => ({ titulo: "", institucion: "", inicio: "", estado: "" });
+export const cursoVacio = (): Curso => ({ nombre: "", institucion: "", anio: "" });
+export const idiomaVacio = (): Idioma => ({ idioma: "", nivel: "" });
+export const experienciaVacia = (): Experiencia => ({ empresa: "", puesto: "", desde: "", hasta: "", actual: false, tareas: "" });
+
+// ---------------------------------------------------------------------------
+// Saneado: lo que llega del navegador (o de una fila vieja) se recorta y lo
+// que no es una opción válida queda vacío. Nunca tira: un JSON roto es un CV
+// vacío, no un 500.
+
+function texto(valor: unknown, max: number) {
+  return typeof valor === "string" ? valor.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max) : "";
+}
+
+function opcion<T extends readonly string[]>(valor: unknown, opciones: T): T[number] | "" {
+  return typeof valor === "string" && (opciones as readonly string[]).includes(valor) ? valor : "";
+}
+
+function siNo(valor: unknown): SiNo {
+  return opcion(valor, SI_NO);
+}
+
+function lista<T>(valor: unknown, item: (raw: Record<string, unknown>) => T): T[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.slice(0, MAX_ITEMS).filter((raw) => raw && typeof raw === "object").map((raw) => item(raw as Record<string, unknown>));
+}
+
+const ANIO = /^\d{4}$/;
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+function soloAnio(valor: unknown) {
+  const limpio = texto(valor, 4).replace(/\D/g, "");
+  return limpio;
+}
+
+function mes(valor: unknown) {
+  const limpio = texto(valor, 7);
+  return MES.test(limpio) ? limpio : "";
+}
+
+export function normalizarCv(raw: unknown): DatosCv {
+  const base = cvVacio();
+  if (!raw || typeof raw !== "object") return base;
+  const r = raw as Record<string, unknown>;
+  const herramientasRaw = (r.herramientas && typeof r.herramientas === "object" ? r.herramientas : {}) as Record<string, unknown>;
+  const nacimiento = texto(r.nacimiento, 10);
+  return {
+    nombre: texto(r.nombre, 60),
+    apellido: texto(r.apellido, 60),
+    nacimiento: FECHA.test(nacimiento) ? nacimiento : "",
+    sexo: opcion(r.sexo, SEXOS),
+    email: texto(r.email, 120),
+    telefono: texto(r.telefono, 30),
+    direccion: texto(r.direccion, 120),
+    localidad: texto(r.localidad, 120),
+    nivelEducativo: opcion(r.nivelEducativo, NIVELES_EDUCATIVOS),
+    estudios: lista(r.estudios, (e) => ({ titulo: texto(e.titulo, 120), institucion: texto(e.institucion, 120), inicio: soloAnio(e.inicio), estado: opcion(e.estado, ESTADOS_ESTUDIO) })),
+    cursos: lista(r.cursos, (c) => ({ nombre: texto(c.nombre, 120), institucion: texto(c.institucion, 120), anio: soloAnio(c.anio) })),
+    herramientas: Object.fromEntries(HERRAMIENTAS.map((h) => [h, opcion(herramientasRaw[h], NIVELES_HERRAMIENTA)])) as Record<Herramienta, string>,
+    software: texto(r.software, 300),
+    idiomas: lista(r.idiomas, (i) => ({ idioma: texto(i.idioma, 40), nivel: opcion(i.nivel, NIVELES_IDIOMA) })),
+    viajar: opcion(r.viajar, VIAJAR),
+    licencia: siNo(r.licencia),
+    licenciaCategoria: texto(r.licenciaCategoria, 20),
+    vehiculo: siNo(r.vehiculo),
+    trabajaActualmente: siNo(r.trabajaActualmente),
+    tieneExperiencia: siNo(r.tieneExperiencia),
+    experiencias: lista(r.experiencias, (x) => ({ empresa: texto(x.empresa, 120), puesto: texto(x.puesto, 120), desde: mes(x.desde), hasta: x.actual === true ? "" : mes(x.hasta), actual: x.actual === true, tareas: texto(x.tareas, 600) })),
+    personasACargo: siNo(r.personasACargo),
+    personasACargoDetalle: texto(r.personasACargoDetalle, 300),
+    aniosExperiencia: texto(r.aniosExperiencia, 2).replace(/\D/g, ""),
+    lideroEquipos: siNo(r.lideroEquipos),
+    cantidadACargo: texto(r.cantidadACargo, 4).replace(/\D/g, ""),
+    supervision: siNo(r.supervision),
+    modalidad: opcion(r.modalidad, MODALIDADES),
+    jornada: opcion(r.jornada, JORNADAS),
+    perfil: texto(r.perfil, PERFIL_MAX),
+  };
+}
+
+/** Lee la columna `datos` de la base sin explotar con un JSON roto. */
+export function leerCv(json: string | null | undefined): DatosCv {
+  try {
+    return normalizarCv(JSON.parse(json || "{}"));
+  } catch {
+    return cvVacio();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Validación por paso. Devuelve el primer problema en palabras de la persona,
+// o null si se puede seguir.
+
+const lleno = (valor: string) => valor.trim().length > 0;
+
+export function edad(nacimiento: string, hoy = new Date()): number | null {
+  if (!FECHA.test(nacimiento)) return null;
+  const [anio, mesN, dia] = nacimiento.split("-").map(Number);
+  let anios = hoy.getFullYear() - anio;
+  if (hoy.getMonth() + 1 < mesN || (hoy.getMonth() + 1 === mesN && hoy.getDate() < dia)) anios--;
+  return anios >= 0 && anios < 120 ? anios : null;
+}
+
+export function validarPaso(paso: PasoCv, d: DatosCv, hoy = new Date()): string | null {
+  switch (paso) {
+    case "personales": {
+      if (!lleno(d.nombre) || !lleno(d.apellido)) return "Completá tu nombre y tu apellido.";
+      const anios = edad(d.nacimiento, hoy);
+      if (anios == null) return "Elegí tu fecha de nacimiento.";
+      if (anios < 16) return "Para postularte tenés que tener al menos 16 años.";
+      if (d.telefono.replace(/\D/g, "").length < 8) return "Revisá tu teléfono celular: tiene que tener al menos 8 números.";
+      if (d.direccion.trim().length < 5) return "Completá tu dirección.";
+      return null;
+    }
+    case "formacion": {
+      if (!d.nivelEducativo) return "Elegí tu nivel educativo más alto.";
+      const incompleto = d.estudios.findIndex((e) => !lleno(e.titulo) || !lleno(e.institucion) || !e.estado || (e.inicio !== "" && !ANIO.test(e.inicio)));
+      if (incompleto >= 0) return `Completá el estudio ${incompleto + 1}: título o carrera, institución y estado (o quitalo).`;
+      return null;
+    }
+    case "cursos": {
+      const incompleto = d.cursos.findIndex((c) => !lleno(c.nombre) || (c.anio !== "" && !ANIO.test(c.anio)));
+      if (incompleto >= 0) return `Completá el curso ${incompleto + 1}: al menos el nombre, y el año con 4 números (o quitalo).`;
+      return null;
+    }
+    case "idiomas": {
+      const incompleto = d.idiomas.findIndex((i) => !lleno(i.idioma) || !i.nivel);
+      if (incompleto >= 0) return `Completá el idioma ${incompleto + 1} con su nivel (o quitalo).`;
+      return null;
+    }
+    case "disponibilidad":
+      if (d.licencia === "Sí" && !lleno(d.licenciaCategoria)) return "Contanos la categoría de tu licencia de conducir.";
+      return null;
+    case "experiencia": {
+      if (!d.trabajaActualmente) return "Contanos si estás trabajando actualmente.";
+      if (!d.tieneExperiencia) return "Contanos si tenés experiencia laboral previa.";
+      if (d.tieneExperiencia === "Sí") {
+        if (d.experiencias.length === 0) return "Agregá al menos una experiencia laboral.";
+        const incompleta = d.experiencias.findIndex((x) => !lleno(x.empresa) || !lleno(x.puesto) || !x.desde || (!x.actual && !x.hasta) || (!x.actual && x.hasta < x.desde));
+        if (incompleta >= 0) return `Completá la experiencia ${incompleta + 1}: empresa, puesto y fechas de ingreso y egreso (o tildá que es tu trabajo actual).`;
+      }
+      if (d.personasACargo === "Sí" && !lleno(d.personasACargoDetalle)) return "Contanos brevemente a cuántas personas tuviste a cargo y en qué puesto.";
+      return null;
+    }
+    case "modalidad":
+      if (!d.modalidad) return "Elegí la modalidad de trabajo que buscás.";
+      if (!d.jornada) return "Elegí la jornada que buscás.";
+      return null;
+    case "perfil": {
+      const largo = d.perfil.trim().length;
+      if (largo < PERFIL_MIN) return `Contanos un poco más sobre vos: faltan ${PERFIL_MIN - largo} caracteres.`;
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** El primer paso con algo por corregir, o null si el CV está completo. */
+export function primerPasoIncompleto(d: DatosCv, hoy = new Date()): { paso: PasoCv; indice: number; error: string } | null {
+  for (let i = 0; i < PASOS_CV.length; i++) {
+    const error = validarPaso(PASOS_CV[i].id, d, hoy);
+    if (error) return { paso: PASOS_CV[i].id, indice: i, error };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Textos para mostrar (revisión, PDF y admin).
+
+export function nombreCompleto(d: Pick<DatosCv, "nombre" | "apellido">) {
+  return `${d.nombre.trim()} ${d.apellido.trim()}`.trim();
+}
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** "2021-03" → "mar 2021". */
+export function mesLegible(valor: string) {
+  if (!MES.test(valor)) return "";
+  const [anio, m] = valor.split("-").map(Number);
+  return `${MESES[m - 1]} ${anio}`;
+}
+
+export function periodoExperiencia(x: Experiencia) {
+  const desde = mesLegible(x.desde);
+  const hasta = x.actual ? "actualidad" : mesLegible(x.hasta);
+  return [desde, hasta].filter(Boolean).join(" – ");
+}
+
+/** "Excel avanzado · Word intermedio": solo las que usa. */
+export function herramientasLegibles(d: DatosCv) {
+  return HERRAMIENTAS.filter((h) => d.herramientas[h] && d.herramientas[h] !== "No uso").map((h) => `${h} ${d.herramientas[h].toLowerCase()}`);
+}

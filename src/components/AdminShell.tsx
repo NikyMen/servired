@@ -26,10 +26,13 @@ export type AdminSeccion = {
 export function AdminShell({
   secciones,
   activa,
+  rotulo = "Administración",
   children,
 }: {
   secciones: AdminSeccion[];
   activa: string;
+  /** Debajo de «ServiRed» en el menú: RRHH ve «Recursos Humanos». */
+  rotulo?: string;
   children: React.ReactNode;
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -55,7 +58,7 @@ export function AdminShell({
         <LogoMark size={30} />
         <div className="min-w-0">
           <p className="truncate text-sm font-bold text-white">ServiRed</p>
-          <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-slate-400">Administración</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-slate-400">{rotulo}</p>
         </div>
         <button type="button" onClick={() => setAbierto(false)} aria-label="Cerrar el menú" className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden">✕</button>
       </div>

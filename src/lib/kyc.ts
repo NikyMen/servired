@@ -173,7 +173,7 @@ export function decryptFile(data: Buffer<ArrayBuffer>): Buffer<ArrayBuffer> {
   return Buffer.concat([decipher.update(data.subarray(start + 28)), decipher.final()]);
 }
 
-const PRIVATE_FILENAME = /^[a-f0-9]{48}\.(jpg|png|webp|webm|mp4|pdf)$/;
+const PRIVATE_FILENAME = /^[a-f0-9]{48}\.(jpg|png|webp|webm|mp4|pdf|doc|docx)$/;
 
 export function privateDir() {
   const directory = path.resolve(process.env.PRIVATE_UPLOAD_DIR || path.join(process.cwd(), "data", "kyc"));
@@ -213,6 +213,34 @@ export async function saveCredentialFile(file: File) {
   await mkdir(privateDir(), { recursive: true });
   await writeFile(path.join(privateDir(), filename), encryptFile(buffer), { flag: "wx" });
   return { filename, mimeType: file.type, size: file.size };
+}
+
+export const MAX_CV_BYTES = 5 * 1024 * 1024;
+
+const TIPOS_CV = {
+  pdf: { mimeType: "application/pdf", valid: (b: Buffer) => b.subarray(0, 5).toString("ascii") === "%PDF-" },
+  // DOCX es un zip; DOC, el formato compuesto viejo de Office.
+  docx: { mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", valid: (b: Buffer) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04 },
+  doc: { mimeType: "application/msword", valid: (b: Buffer) => b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 },
+} as const;
+
+/**
+ * El CV propio que adjunta quien arma su CV: PDF, DOC o DOCX de hasta 5 MB, a
+ * la carpeta privada (tiene DNI, dirección y teléfono). Manda el contenido:
+ * el navegador a veces no informa el tipo de un .doc, así que la extensión
+ * solo elige entre los formatos y los primeros bytes confirman.
+ */
+export async function saveCvFile(file: File) {
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  if (!(ext in TIPOS_CV)) throw new Error("Subí tu CV en PDF, DOC o DOCX.");
+  if (!file.size || file.size > MAX_CV_BYTES) throw new Error("El CV tiene que pesar hasta 5 MB.");
+  const tipo = TIPOS_CV[ext as keyof typeof TIPOS_CV];
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!tipo.valid(buffer)) throw new Error("El archivo no coincide con su formato.");
+  const filename = `${randomBytes(24).toString("hex")}.${ext}`;
+  await mkdir(privateDir(), { recursive: true });
+  await writeFile(path.join(privateDir(), filename), encryptFile(buffer), { flag: "wx" });
+  return { filename, mimeType: tipo.mimeType, size: file.size, name: file.name.replace(/[^\p{L}\p{N} ._()-]/gu, "").slice(0, 120) || `CV.${ext}` };
 }
 
 /** El formato real de un archivo según sus primeros bytes, o null. */
