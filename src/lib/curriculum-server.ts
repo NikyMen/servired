@@ -184,8 +184,4 @@ export async function cvsParaPdf(userIds: string[]): Promise<(CvParaPdf & { user
   }));
 }
 
-/** Nombre de archivo sin acentos ni espacios: «CV-Juan-Perez.pdf». */
-export function nombreArchivoCv(datos: Pick<DatosCv, "nombre" | "apellido">) {
-  const base = `${datos.nombre} ${datos.apellido}`.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `CV-${base || "ServiRed"}.pdf`;
-}
+export { nombreArchivoCv } from "@/lib/curriculum";

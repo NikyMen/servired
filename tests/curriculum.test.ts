@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { PASOS_CV, cvVacio, edad, experienciaVacia, leerCv, normalizarCv, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
+import { PASOS_CV, cvVacio, edad, experienciaVacia, leerCv, normalizarCv, periodoExperiencia, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
 import { armarPdfCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
 import { ESTADOS_TRABAJO_TERMINADO } from "../src/lib/trabajo";
 
@@ -38,12 +38,19 @@ test("los pasos obligatorios frenan con un mensaje claro", () => {
   assert.equal(primerPasoIncompleto({ ...d, modalidad: "" }, hoy)?.paso, "modalidad");
 });
 
-test("la experiencia pide fechas salvo en el trabajo actual, y sin experiencia no pide lista", () => {
+test("las fechas de los trabajos son opcionales (indefinidas), con año solo o año y mes", () => {
   const d = cvCompleto();
   const pasada = { ...d.experiencias[0], actual: false, hasta: "" };
-  assert.match(validarPaso("experiencia", { ...d, experiencias: [pasada] }, hoy)!, /trabajo 1/);
-  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2017-01" }] }, hoy)!, /trabajo 1/, "egreso antes del ingreso");
+  assert.equal(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, desde: "", hasta: "" }] }, hoy), null, "sin fechas vale");
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, puesto: "" }] }, hoy)!, /puesto del trabajo 1/);
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2017-01" }] }, hoy)!, /egreso es anterior/, "egreso antes del ingreso");
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, desde: "2018", hasta: "2017" }] }, hoy)!, /egreso es anterior/);
+  assert.equal(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, desde: "2018-03", hasta: "2018" }] }, hoy), null, "mismo año, sin mes de egreso");
   assert.equal(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2020-12" }] }, hoy), null);
+  assert.equal(normalizarCv({ experiencias: [{ empresa: "A", puesto: "B", desde: "2019", hasta: "2021-13" }] }).experiencias[0].desde, "2019");
+  assert.equal(periodoExperiencia({ ...pasada, desde: "2019", hasta: "" }), "desde 2019");
+  assert.equal(periodoExperiencia({ ...pasada, desde: "2019-04", hasta: "2021" }), "abr 2019 – 2021");
+  assert.equal(periodoExperiencia({ ...pasada, desde: "", actual: true }), "trabajo actual");
   assert.equal(validarPaso("experiencia", { ...d, tieneExperiencia: "No", experiencias: [] }, hoy), null);
   assert.match(validarPaso("situacion", { ...d, trabajaActualmente: "" }, hoy)!, /trabajando/);
 });

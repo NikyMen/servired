@@ -147,9 +147,15 @@ function soloAnio(valor: unknown) {
   return limpio;
 }
 
-function mes(valor: unknown) {
+/** Fecha de un trabajo: «AAAA-MM», solo «AAAA» o vacía (indefinida). */
+function fechaTrabajo(valor: unknown) {
   const limpio = texto(valor, 7);
-  return MES.test(limpio) ? limpio : "";
+  return MES.test(limpio) || ANIO.test(limpio) ? limpio : "";
+}
+
+/** Para comparar ingreso y egreso cuando uno tiene mes y el otro solo año. */
+function comparable(fecha: string, borde: "inicio" | "fin") {
+  return ANIO.test(fecha) ? `${fecha}-${borde === "inicio" ? "01" : "12"}` : fecha;
 }
 
 /** Los textos de jornada de la primera versión del formulario. */
@@ -206,7 +212,7 @@ export function normalizarCv(raw: unknown): DatosCv {
     vehiculo: siNo(r.vehiculo),
     trabajaActualmente: siNo(r.trabajaActualmente),
     tieneExperiencia: siNo(r.tieneExperiencia),
-    experiencias: lista(r.experiencias, (x) => ({ empresa: texto(x.empresa, 120), puesto: texto(x.puesto, 120), desde: mes(x.desde), hasta: x.actual === true ? "" : mes(x.hasta), actual: x.actual === true, tareas: texto(x.tareas, 600), aCargo: siNo(x.aCargo), aCargoDetalle: siNo(x.aCargo) === "Sí" ? texto(x.aCargoDetalle, 300) : "" })),
+    experiencias: lista(r.experiencias, (x) => ({ empresa: texto(x.empresa, 120), puesto: texto(x.puesto, 120), desde: fechaTrabajo(x.desde), hasta: x.actual === true ? "" : fechaTrabajo(x.hasta), actual: x.actual === true, tareas: texto(x.tareas, 600), aCargo: siNo(x.aCargo), aCargoDetalle: siNo(x.aCargo) === "Sí" ? texto(x.aCargoDetalle, 300) : "" })),
     aniosExperiencia: opcionORango(r.aniosExperiencia, ANIOS_EXPERIENCIA, rangoDeAnios),
     lideroEquipos: siNo(r.lideroEquipos),
     cantidadACargo: opcionORango(r.cantidadACargo, PERSONAS_A_CARGO, rangoDePersonas),
@@ -301,8 +307,11 @@ export function validarPaso(paso: PasoCv, d: DatosCv, hoy = new Date()): string 
 export function validarExperiencias(d: DatosCv): string | null {
   if (d.tieneExperiencia !== "Sí") return null;
   if (d.experiencias.length === 0) return "Agregá al menos un trabajo.";
-  const i = d.experiencias.findIndex((x) => !lleno(x.empresa) || !lleno(x.puesto) || !x.desde || (!x.actual && !x.hasta) || (!x.actual && x.hasta < x.desde));
-  if (i >= 0) return `Completá el trabajo ${i + 1}: empresa, puesto y fecha de ingreso${d.experiencias[i].actual ? "" : " y de egreso"}.`;
+  // Las fechas son opcionales («Indefinido»): solo se revisa que no estén al revés.
+  const i = d.experiencias.findIndex((x) => !lleno(x.empresa) || !lleno(x.puesto));
+  if (i >= 0) return `Completá la empresa y el puesto del trabajo ${i + 1}.`;
+  const j = d.experiencias.findIndex((x) => !x.actual && x.desde && x.hasta && comparable(x.hasta, "fin") < comparable(x.desde, "inicio"));
+  if (j >= 0) return `En el trabajo ${j + 1}, el egreso es anterior al ingreso.`;
   return null;
 }
 
@@ -318,14 +327,21 @@ export function primerPasoIncompleto(d: DatosCv, hoy = new Date()): { paso: Paso
 // ---------------------------------------------------------------------------
 // Textos para mostrar (revisión, PDF y admin).
 
+/** Nombre del PDF sin acentos ni espacios: «CV-Juan-Perez.pdf». */
+export function nombreArchivoCv(datos: Pick<DatosCv, "nombre" | "apellido">) {
+  const base = `${datos.nombre} ${datos.apellido}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `CV-${base || "ServiRed"}.pdf`;
+}
+
 export function nombreCompleto(d: Pick<DatosCv, "nombre" | "apellido">) {
   return `${d.nombre.trim()} ${d.apellido.trim()}`.trim();
 }
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+export const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 /** "2021-03" → "mar 2021". */
 export function mesLegible(valor: string) {
+  if (ANIO.test(valor)) return valor;
   if (!MES.test(valor)) return "";
   const [anio, m] = valor.split("-").map(Number);
   return `${MESES[m - 1]} ${anio}`;
@@ -334,7 +350,10 @@ export function mesLegible(valor: string) {
 export function periodoExperiencia(x: Experiencia) {
   const desde = mesLegible(x.desde);
   const hasta = x.actual ? "actualidad" : mesLegible(x.hasta);
-  return [desde, hasta].filter(Boolean).join(" – ");
+  if (desde && hasta) return `${desde} – ${hasta}`;
+  if (desde) return `desde ${desde}`;
+  if (hasta) return x.actual ? "trabajo actual" : `hasta ${hasta}`;
+  return "";
 }
 
 /** "Excel avanzado · Word intermedio": solo las que usa. */

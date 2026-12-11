@@ -486,6 +486,47 @@
   }
 }
 
+/* Festejo al terminar «Crear mi CV»: papelitos que caen una vez y el
+   círculo del 🎉 que aparece con un rebote. */
+@keyframes cv-confeti {
+  from {
+    transform: translateY(-5vh) rotate(0deg);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(105vh) rotate(calc(var(--giro, 1) * 720deg));
+    opacity: 0.2;
+  }
+}
+@keyframes cv-festejo {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.cv-confeti {
+  transform: translateY(-5vh);
+  animation: cv-confeti 2.4s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
+}
+.cv-festejo {
+  animation: cv-festejo 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-confeti {
+    display: none;
+  }
+  .cv-festejo {
+    animation: none;
+  }
+}
+
 /* Animaciones del bottom sheet móvil */
 @keyframes sheet-up {
   from {

@@ -5,8 +5,8 @@ import { useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import {
   ANIOS_EXPERIENCIA, CATEGORIAS_LICENCIA, ESTADOS_ESTUDIO, HERRAMIENTAS, IDIOMAS_COMUNES, JORNADAS, MAX_ITEMS, MODALIDADES,
-  NIVELES_EDUCATIVOS, NIVELES_HERRAMIENTA, NIVELES_IDIOMA, PASOS_CV, PERFIL_MAX, PERFIL_MIN, PERSONAS_A_CARGO, SEXOS, SI_NO, VIAJAR,
-  cursoVacio, edad, estudioVacio, experienciaVacia, herramientasLegibles, idiomaVacio, nombreCompleto, periodoExperiencia,
+  MESES, NIVELES_EDUCATIVOS, NIVELES_HERRAMIENTA, NIVELES_IDIOMA, PASOS_CV, PERFIL_MAX, PERFIL_MIN, PERSONAS_A_CARGO, SEXOS, SI_NO, VIAJAR,
+  cursoVacio, edad, estudioVacio, experienciaVacia, herramientasLegibles, idiomaVacio, nombreArchivoCv, nombreCompleto, periodoExperiencia,
   primerPasoIncompleto, validarExperiencias, validarPaso,
   type DatosCv, type Experiencia, type PasoCv, type SiNo,
 } from "@/lib/curriculum";
@@ -63,7 +63,7 @@ const PANTALLAS: Pantalla[] = [
   { id: "modalidad", paso: "modalidad", pregunta: "¿Qué modalidad de trabajo buscás?", campos: ["modalidad"], valida: (d) => (d.modalidad ? null : "Tocá una opción.") },
   { id: "jornada", paso: "modalidad", pregunta: "¿Qué tipo de jornada buscás?", campos: ["jornada"], valida: (d) => validarPaso("modalidad", d) },
   { id: "perfil", paso: "perfil", pregunta: "Contanos brevemente sobre vos", ayuda: "Resumí tu experiencia, fortalezas, conocimientos y objetivos profesionales.", campos: ["perfil"], valida: (d) => validarPaso("perfil", d) },
-  { id: "adjunto", paso: "adjunto", pregunta: "¿Tenés tu CV en un archivo?", ayuda: "Opcional: con lo que completaste ya armamos tu CV en PDF.", vacia: (_d, r) => r.adjunto !== "Sí" },
+  { id: "adjunto", paso: "adjunto", pregunta: "¿Querés sumar tu propio CV?", ayuda: "No hace falta: con tus respuestas ya armamos tu CV en PDF. Si tenés uno hecho en PDF o Word, lo podés subir acá.", vacia: (_d, r) => r.adjunto !== "Sí" },
   { id: "revision", paso: "revision", pregunta: "Revisá antes de terminar" },
 ];
 
@@ -261,19 +261,40 @@ export function CvForm({
     }
     setListo(true);
     arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // El PDF se baja solo: es el premio de haber terminado. La tarjeta de la
+    // pantalla final lo vuelve a bajar si el navegador lo frenó.
+    descargarPdf();
+  }
+
+  function descargarPdf() {
+    const enlace = document.createElement("a");
+    enlace.href = "/api/cv/pdf";
+    enlace.download = nombreArchivoCv(d);
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
   }
 
   if (listo) {
     return (
-      <div ref={arriba} className="mx-auto max-w-xl scroll-mt-24">
-        <div className="glass glass-solid space-y-4 rounded-3xl p-6 text-center">
-          <p className="text-5xl" aria-hidden>✅</p>
-          <h1 className="text-2xl font-bold text-slate-900">¡Tu CV quedó listo!</h1>
-          <p className="text-slate-600">Administración ya lo puede ver y te va a acercar por privado las ofertas de trabajo que te sirvan. Lo podés editar cuando quieras desde tu perfil.</p>
-          <div className="flex flex-col gap-2">
-            <a href="/api/cv/pdf" className="glass-btn px-5 py-3">Descargar mi CV (PDF)</a>
-            <Link href={volverA} className="glass-btn glass-btn-ghost px-5 py-3">Volver a mi perfil</Link>
+      <div ref={arriba} className="relative mx-auto max-w-xl scroll-mt-24">
+        <Confeti />
+        <div className="glass glass-solid relative space-y-5 rounded-3xl p-6 text-center sm:p-8">
+          <div className="cv-festejo mx-auto grid size-20 place-items-center rounded-full bg-[rgb(var(--accent-rgb)/0.12)] text-4xl" aria-hidden>🎉</div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">¡Tu CV quedó listo{d.nombre.trim() ? `, ${d.nombre.trim()}` : ""}!</h1>
+            <p className="text-slate-600">Ya se está descargando en PDF. Administración también lo ve y te va a acercar por privado las ofertas de trabajo que te sirvan.</p>
           </div>
+          <button type="button" onClick={descargarPdf} className="flex w-full items-center gap-3 rounded-2xl bg-white/85 p-4 text-left ring-1 ring-slate-200 transition hover:ring-[rgb(var(--accent-rgb))]">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-red-50 text-2xl" aria-hidden>📄</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold text-slate-900">{nombreArchivoCv(d)}</span>
+              <span className="block text-xs text-slate-500">PDF listo para mandar, imprimir o compartir</span>
+            </span>
+            <span className="shrink-0 text-sm font-semibold text-[var(--accent-dark)]">Bajar ⤓</span>
+          </button>
+          <p className="text-xs text-slate-500">¿No se descargó? Tocá la tarjeta. Lo podés editar cuando quieras desde tu perfil.</p>
+          <Link href={volverA} className="glass-btn block px-5 py-3">Volver a mi perfil</Link>
         </div>
       </div>
     );
@@ -348,7 +369,7 @@ export function CvForm({
               <div className="space-y-3">
                 <Campo label="Título o carrera"><input value={e.titulo} onChange={(ev) => editarItem("estudios", i, { titulo: ev.target.value })} maxLength={120} placeholder="Ej: Técnico electromecánico" className={FIELD} /></Campo>
                 <Campo label="Institución"><input value={e.institucion} onChange={(ev) => editarItem("estudios", i, { institucion: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                <Campo label="Año de inicio" opcional><input value={e.inicio} onChange={(ev) => editarItem("estudios", i, { inicio: ev.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="Ej: 2015" className={FIELD} /></Campo>
+                <Campo label="Año de inicio" opcional><AnioSelect valor={e.inicio} onCambiar={(v) => editarItem("estudios", i, { inicio: v })} /></Campo>
                 <Chips titulo="Estado" opciones={ESTADOS_ESTUDIO} valor={e.estado} onElegir={(v) => editarItem("estudios", i, { estado: v })} />
               </div>
             )}
@@ -363,7 +384,7 @@ export function CvForm({
               <div className="space-y-3">
                 <Campo label="Nombre del curso"><input value={c.nombre} onChange={(ev) => editarItem("cursos", i, { nombre: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
                 <Campo label="Institución" opcional><input value={c.institucion} onChange={(ev) => editarItem("cursos", i, { institucion: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                <Campo label="Año de realización" opcional><input value={c.anio} onChange={(ev) => editarItem("cursos", i, { anio: ev.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="Ej: 2023" className={FIELD} /></Campo>
+                <Campo label="Año de realización" opcional><AnioSelect valor={c.anio} onCambiar={(v) => editarItem("cursos", i, { anio: v })} /></Campo>
               </div>
             )}
           />
@@ -457,7 +478,7 @@ export function CvForm({
 
         {actual === "adjunto" && (
           <div className="space-y-4">
-            <Opciones opciones={SI_NO} valor={r.adjunto} columnas onElegir={(v) => elegir({}, { adjunto: v as SiNo }, v === "No")} />
+            <Opciones opciones={SI_NO} etiquetas={{ Sí: "Sí, subir archivo", No: "No, seguir" }} valor={r.adjunto} columnas onElegir={(v) => elegir({}, { adjunto: v as SiNo }, v === "No")} />
             {r.adjunto === "Sí" && (
               <div className="space-y-3">
                 {adjunto && (
@@ -484,7 +505,7 @@ export function CvForm({
           {actual !== enCamino[0]?.id ? (
             <button type="button" onClick={retroceder} className="px-2 py-3 text-sm font-semibold text-slate-500 hover:text-slate-700">← Atrás</button>
           ) : <span />}
-          {actual === "revision" ? (
+          {actual === "adjunto" && r.adjunto !== "Sí" ? null : actual === "revision" ? (
             <button type="button" onClick={finalizar} disabled={busy} className="glass-btn px-6 py-3 disabled:opacity-60">{busy ? "Guardando…" : completo ? "Guardar cambios" : "Finalizar postulación"}</button>
           ) : (
             <button type="button" onClick={() => avanzar()} disabled={subiendo} className={`px-6 py-3 disabled:opacity-60 ${opcional && !respondida ? "glass-btn glass-btn-ghost" : "glass-btn"}`}>
@@ -493,6 +514,30 @@ export function CvForm({
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+const COLORES_CONFETI = ["#2563eb", "#059669", "#f59e0b", "#ef4444", "#a855f7", "#14b8a6"];
+
+/** Papelitos que caen una vez al terminar. Con «reducir movimiento» no aparecen. */
+function Confeti() {
+  const [papelitos] = useState(() =>
+    Array.from({ length: 36 }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 0.6,
+      duracion: 1.8 + Math.random() * 1.4,
+      color: COLORES_CONFETI[i % COLORES_CONFETI.length],
+      ancho: 6 + Math.random() * 6,
+      giro: Math.random() > 0.5 ? 1 : -1,
+    })),
+  );
+  return (
+    <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden>
+      {papelitos.map((p, i) => (
+        <span key={i} className="cv-confeti absolute top-0 block rounded-[2px]"
+          style={{ left: `${p.left}%`, width: p.ancho, height: p.ancho * 0.45, background: p.color, animationDelay: `${p.delay}s`, animationDuration: `${p.duracion}s`, ["--giro" as string]: p.giro }} />
+      ))}
     </div>
   );
 }
@@ -509,7 +554,7 @@ function Campo({ label, ayuda, opcional, children }: { label: string; ayuda?: st
 }
 
 /** Opciones grandes, una abajo de la otra: se tocan con el pulgar y avanzan solas. */
-function Opciones({ opciones, valor, onElegir, columnas }: { opciones: readonly string[]; valor: string; onElegir: (v: string) => void; columnas?: boolean }) {
+function Opciones({ opciones, valor, onElegir, columnas, etiquetas }: { opciones: readonly string[]; valor: string; onElegir: (v: string) => void; columnas?: boolean; /** Texto del botón cuando no es el valor que se guarda. */ etiquetas?: Record<string, string> }) {
   return (
     <div className={`grid gap-2.5 ${columnas ? "grid-cols-2" : ""}`}>
       {opciones.map((op) => {
@@ -517,7 +562,7 @@ function Opciones({ opciones, valor, onElegir, columnas }: { opciones: readonly 
         return (
           <button key={op} type="button" aria-pressed={sel} onClick={() => onElegir(op)}
             className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-left text-base font-semibold transition-colors ${sel ? ACENTO_SEL : "border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300"}`}>
-            <span>{op}</span>
+            <span>{etiquetas?.[op] ?? op}</span>
             {sel && <span aria-hidden>✓</span>}
           </button>
         );
@@ -594,10 +639,17 @@ function Trabajo({ x, cambiar }: { x: Experiencia; cambiar: (cambio: Partial<Exp
     <div className="space-y-3">
       <Campo label="Empresa"><input value={x.empresa} onChange={(e) => cambiar({ empresa: e.target.value })} maxLength={120} className={FIELD} /></Campo>
       <Campo label="Puesto ocupado"><input value={x.puesto} onChange={(e) => cambiar({ puesto: e.target.value })} maxLength={120} className={FIELD} /></Campo>
-      <Chips titulo="¿Es tu trabajo actual?" opciones={SI_NO} valor={x.actual ? "Sí" : x.desde || x.hasta ? "No" : ""} onElegir={(v) => cambiar({ actual: v === "Sí", hasta: v === "Sí" ? "" : x.hasta })} />
-      <div className="grid grid-cols-2 gap-3">
-        <Campo label="Ingreso"><input type="month" value={x.desde} onChange={(e) => cambiar({ desde: e.target.value })} placeholder="AAAA-MM" className={FIELD} /></Campo>
-        {!x.actual && <Campo label="Egreso"><input type="month" value={x.hasta} onChange={(e) => cambiar({ hasta: e.target.value })} placeholder="AAAA-MM" className={FIELD} /></Campo>}
+      <Chips titulo="¿Es tu trabajo actual?" opciones={SI_NO} valor={x.actual ? "Sí" : "No"} onElegir={(v) => cambiar({ actual: v === "Sí", hasta: v === "Sí" ? "" : x.hasta })} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FechaSelect titulo="Ingreso" valor={x.desde} onCambiar={(v) => cambiar({ desde: v })} />
+        {x.actual ? (
+          <div>
+            <p className="text-sm font-semibold text-slate-700">Egreso</p>
+            <p className="mt-1 rounded-xl bg-white/60 px-3 py-3 text-base text-slate-500 ring-1 ring-slate-200">Hasta hoy</p>
+          </div>
+        ) : (
+          <FechaSelect titulo="Egreso" valor={x.hasta} onCambiar={(v) => cambiar({ hasta: v })} />
+        )}
       </div>
       <Campo label="Tus principales responsabilidades" opcional>
         <textarea value={x.tareas} onChange={(e) => cambiar({ tareas: e.target.value })} maxLength={600} rows={3} className={`${FIELD} resize-none`} />
@@ -605,6 +657,42 @@ function Trabajo({ x, cambiar }: { x: Experiencia; cambiar: (cambio: Partial<Exp
       <Chips titulo="¿Tuviste personas a cargo?" opciones={SI_NO} valor={x.aCargo} onElegir={(v) => cambiar({ aCargo: v as SiNo, aCargoDetalle: v === "Sí" ? x.aCargoDetalle : "" })} />
       {x.aCargo === "Sí" && <Campo label="Breve descripción" opcional><input value={x.aCargoDetalle} onChange={(e) => cambiar({ aCargoDetalle: e.target.value })} maxLength={300} placeholder="Ej: un equipo de 4 técnicos" className={FIELD} /></Campo>}
     </div>
+  );
+}
+
+const ESTE_ANIO = new Date().getFullYear();
+const ANIOS_LISTA = Array.from({ length: 61 }, (_, i) => String(ESTE_ANIO - i));
+
+/** Un año de una lista que arranca en «Indefinido»: en el celular abre la ruedita. */
+function AnioSelect({ valor, onCambiar }: { valor: string; onCambiar: (v: string) => void }) {
+  return (
+    <select value={valor} onChange={(e) => onCambiar(e.target.value)} className={FIELD}>
+      <option value="">Indefinido</option>
+      {ANIOS_LISTA.map((a) => <option key={a} value={a}>{a}</option>)}
+    </select>
+  );
+}
+
+/**
+ * Fecha de un trabajo: año y, si quiere, el mes. Las dos arrancan en
+ * «Indefinido» y ninguna es obligatoria. Se guarda «AAAA» o «AAAA-MM».
+ */
+function FechaSelect({ titulo, valor, onCambiar }: { titulo: string; valor: string; onCambiar: (v: string) => void }) {
+  const [anio = "", mes = ""] = valor.split("-");
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-slate-700">{titulo} <span className="font-normal text-slate-500">(opcional)</span></legend>
+      <div className="grid grid-cols-[1.2fr_1fr] gap-2">
+        <select aria-label={`${titulo}: año`} value={anio} onChange={(e) => onCambiar(e.target.value ? (mes ? `${e.target.value}-${mes}` : e.target.value) : "")} className={FIELD}>
+          <option value="">Indefinido</option>
+          {ANIOS_LISTA.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <select aria-label={`${titulo}: mes`} value={mes} disabled={!anio} onChange={(e) => onCambiar(e.target.value ? `${anio}-${e.target.value}` : anio)} className={`${FIELD} disabled:opacity-50`}>
+          <option value="">Mes</option>
+          {MESES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>)}
+        </select>
+      </div>
+    </fieldset>
   );
 }
 
