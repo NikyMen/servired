@@ -4,6 +4,7 @@ import { ModeTransition } from "@/components/ModeTransition";
 import { AnalyticsTracker } from "@/components/AnalyticsTracker";
 import { Suspense } from "react";
 import { FranjaPrueba } from "@/components/FranjaPrueba";
+import { esTemporadaNavidad } from "@/components/Logo";
 import "./globals.css";
 
 const PRUEBA = process.env.ENTORNO_PRUEBA === "1";
@@ -27,7 +28,18 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-export const metadata: Metadata = {
+/* El favicon va por fecha, como el logo: del 1/12 a Reyes lleva el gorro de
+   Papá Noel, y después de Reyes vuelve el de siempre. Las cuatro imágenes
+   conviven en /public. */
+function iconos(): Metadata["icons"] {
+  const navidad = esTemporadaNavidad();
+  return {
+    icon: { url: navidad ? "/icon-navidad.png" : "/icon.png", type: "image/png" },
+    apple: navidad ? "/apple-icon-navidad.png" : "/apple-icon.png",
+  };
+}
+
+const metadataBase: Metadata = {
   title: {
     default: "ServiRed — Encontrá al profesional ideal",
     template: "%s · ServiRed",
@@ -37,6 +49,10 @@ export const metadata: Metadata = {
   // La copia de prueba no tiene que aparecer en Google.
   ...(PRUEBA ? { robots: { index: false, follow: false } } : {}),
 };
+
+export function generateMetadata(): Metadata {
+  return { ...metadataBase, icons: iconos() };
+}
 
 export default function RootLayout({
   children,
