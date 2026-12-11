@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { cvVacio, edad, experienciaVacia, leerCv, normalizarCv, primerPasoIncompleto, validarPaso, type DatosCv } from "../src/lib/curriculum";
+import { PASOS_CV, cvVacio, edad, experienciaVacia, leerCv, normalizarCv, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
 import { armarPdfCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
 import { ESTADOS_TRABAJO_TERMINADO } from "../src/lib/trabajo";
 
@@ -13,14 +13,18 @@ function cvCompleto(): DatosCv {
     nombre: "Juana", apellido: "Pérez Gómez", nacimiento: "1990-05-20", email: "juana@example.com", telefono: "379 4123456", direccion: "San Martín 1234", localidad: "Corrientes, Corrientes",
     nivelEducativo: "Terciario", estudios: [{ titulo: "Técnica en Administración", institucion: "Instituto Tecnológico", inicio: "2010", estado: "Completo" }],
     trabajaActualmente: "Sí", tieneExperiencia: "Sí",
-    experiencias: [{ ...experienciaVacia(), empresa: "Ferretería Centro", puesto: "Encargada de ventas", desde: "2018-03", actual: true, tareas: "Atención al público, caja y stock." }],
-    modalidad: "Presencial", jornada: "Completa",
+    experiencias: [{ ...experienciaVacia(), empresa: "Ferretería Centro", puesto: "Encargada de ventas", desde: "2018-03", actual: true, tareas: "Atención al público, caja y stock.", aCargo: "Sí", aCargoDetalle: "4 vendedores" }],
+    aniosExperiencia: "5 a 10 años", lideroEquipos: "Sí", cantidadACargo: "1 a 5", supervision: "No",
+    modalidad: "Presencial", jornada: "Jornada completa",
     perfil: "Trabajo hace ocho años en atención al público y manejo de equipos chicos; busco crecer en un puesto de supervisión.",
   };
 }
 
-test("un CV completo pasa todos los pasos", () => {
+test("un CV completo pasa todos los pasos, que son los 13 del documento del cliente", () => {
   assert.equal(primerPasoIncompleto(cvCompleto(), hoy), null);
+  assert.equal(PASOS_CV.length, 13);
+  assert.deepEqual([PASOS_CV[0].id, PASOS_CV[7].id, PASOS_CV[12].id], ["foto", "situacion", "revision"]);
+  assert.equal(PASOS_CV[0].obligatorio, false, "la foto es opcional");
 });
 
 test("los pasos obligatorios frenan con un mensaje claro", () => {
@@ -37,11 +41,32 @@ test("los pasos obligatorios frenan con un mensaje claro", () => {
 test("la experiencia pide fechas salvo en el trabajo actual, y sin experiencia no pide lista", () => {
   const d = cvCompleto();
   const pasada = { ...d.experiencias[0], actual: false, hasta: "" };
-  assert.match(validarPaso("experiencia", { ...d, experiencias: [pasada] }, hoy)!, /experiencia 1/);
-  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2017-01" }] }, hoy)!, /experiencia 1/, "egreso antes del ingreso");
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [pasada] }, hoy)!, /trabajo 1/);
+  assert.match(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2017-01" }] }, hoy)!, /trabajo 1/, "egreso antes del ingreso");
   assert.equal(validarPaso("experiencia", { ...d, experiencias: [{ ...pasada, hasta: "2020-12" }] }, hoy), null);
   assert.equal(validarPaso("experiencia", { ...d, tieneExperiencia: "No", experiencias: [] }, hoy), null);
-  assert.match(validarPaso("experiencia", { ...d, trabajaActualmente: "" }, hoy)!, /trabajando/);
+  assert.match(validarPaso("situacion", { ...d, trabajaActualmente: "" }, hoy)!, /trabajando/);
+});
+
+test("las preguntas filtro se contestan tocando: años, si lideró equipos y cuántas personas", () => {
+  const d = cvCompleto();
+  assert.match(validarPaso("experiencia", { ...d, aniosExperiencia: "" }, hoy)!, /años/);
+  assert.match(validarPaso("experiencia", { ...d, lideroEquipos: "" }, hoy)!, /equipos/);
+  assert.match(validarPaso("experiencia", { ...d, cantidadACargo: "" }, hoy)!, /cuántas personas/);
+  assert.equal(validarPaso("experiencia", { ...d, lideroEquipos: "No", cantidadACargo: "" }, hoy), null);
+  assert.match(validarPaso("experiencia", { ...d, supervision: "" }, hoy)!, /supervisión/);
+  assert.equal(rangoDeAnios(0), "Menos de 1 año");
+  assert.equal(rangoDeAnios(10), "5 a 10 años");
+  assert.equal(rangoDeAnios(12), "Más de 10 años");
+});
+
+test("un CV de la primera versión (números y textos viejos) se pasa a las opciones nuevas", () => {
+  const d = normalizarCv({ aniosExperiencia: "12", cantidadACargo: "4", jornada: "Completa", herramientas: { Excel: "No uso", Word: "Básico" } });
+  assert.equal(d.aniosExperiencia, "Más de 10 años");
+  assert.equal(d.cantidadACargo, "1 a 5");
+  assert.equal(d.jornada, "Jornada completa");
+  assert.equal(d.herramientas.Excel, "", "«No uso» ahora es no marcarla");
+  assert.equal(d.herramientas.Word, "Básico");
 });
 
 test("los pasos opcionales vacíos no frenan, pero un ítem a medias sí", () => {

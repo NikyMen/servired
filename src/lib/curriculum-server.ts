@@ -2,7 +2,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
-import { cvVacio, experienciaVacia, leerCv, type DatosCv } from "@/lib/curriculum";
+import { cvVacio, experienciaVacia, leerCv, rangoDeAnios, type DatosCv } from "@/lib/curriculum";
 import { ESTADOS_TRABAJO_TERMINADO } from "@/lib/trabajo";
 import { UPLOAD_URL } from "@/lib/uploads";
 import type { CvParaPdf } from "@/lib/cv-pdf";
@@ -12,19 +12,29 @@ import type { CvParaPdf } from "@/lib/cv-pdf";
  * que el perfil del oferente: nombre, teléfono, nacimiento y domicilio del
  * KYC; oficio, años y descripción del perfil de Ofrezco. Así quien ya hizo el
  * alta no vuelve a escribir lo mismo y el CV arranca «como el profesional».
+ *
+ * `cargados` son los datos que salieron de la cuenta y son confiables (el
+ * KYC, el perfil aprobado): el formulario saltea esas preguntas y pregunta
+ * solo lo que falta. El nombre de una cuenta sin KYC («María G.») no cuenta.
  */
-export async function precargaCv(userId: string): Promise<DatosCv> {
+export async function precargaCv(userId: string): Promise<{ datos: DatosCv; cargados: (keyof DatosCv)[] }> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       name: true, email: true,
       locality: { select: { name: true, province: true } },
       kycCase: { select: { legalName: true, phone: true, birthDate: true, address: true } },
-      professional: { select: { headline: true, bio: true, businessName: true, yearsExperience: true, phone: true } },
+      professional: {
+        select: {
+          headline: true, bio: true, businessName: true, yearsExperience: true, phone: true,
+          credentials: { where: { status: "approved" }, select: { kind: true, number: true, issuer: true, category: { select: { name: true } } } },
+        },
+      },
     },
   });
   const datos = cvVacio();
-  if (!user) return datos;
+  const cargados: (keyof DatosCv)[] = [];
+  if (!user) return { datos, cargados };
   const [nombre, ...apellido] = (user.kycCase?.legalName || user.name).trim().split(/\s+/);
   datos.nombre = nombre ?? "";
   datos.apellido = apellido.join(" ");
@@ -33,27 +43,47 @@ export async function precargaCv(userId: string): Promise<DatosCv> {
   datos.nacimiento = user.kycCase ? user.kycCase.birthDate.toISOString().slice(0, 10) : "";
   datos.direccion = user.kycCase?.address ?? "";
   datos.localidad = user.locality ? `${user.locality.name}, ${user.locality.province}` : "";
+  if (user.kycCase) cargados.push("nombre", "apellido", "nacimiento", "telefono", "direccion");
+  if (user.locality) cargados.push("localidad");
   const pro = user.professional;
   if (pro) {
     datos.perfil = (pro.bio ?? "").slice(0, 1000);
-    datos.aniosExperiencia = pro.yearsExperience > 0 ? String(Math.min(99, pro.yearsExperience)) : "";
+    if (datos.perfil.trim().length >= 50) cargados.push("perfil");
+    if (pro.yearsExperience > 0) {
+      datos.aniosExperiencia = rangoDeAnios(pro.yearsExperience);
+      cargados.push("aniosExperiencia");
+    }
     datos.tieneExperiencia = "Sí";
-    // Su trabajo de hoy, el de ServiRed: solo le faltan las fechas.
+    cargados.push("tieneExperiencia");
+    // Su trabajo de hoy, el de ServiRed: solo le falta la fecha de ingreso.
     datos.experiencias = [{ ...experienciaVacia(), empresa: pro.businessName || "Por cuenta propia", puesto: pro.headline, actual: true, tareas: (pro.bio ?? "").slice(0, 600) }];
+    cargados.push("experiencias");
+    // Matrículas y certificados aprobados por administración: ya son capacitaciones comprobadas.
+    datos.cursos = pro.credentials.slice(0, 10).map((c) => ({
+      nombre: `${c.kind === "matricula" ? "Matrícula" : "Certificado"}${c.category ? ` de ${c.category.name}` : ""}${c.number ? ` N° ${c.number}` : ""}`.slice(0, 120),
+      institucion: (c.issuer ?? "").slice(0, 120),
+      anio: "",
+    }));
+    if (datos.cursos.length) cargados.push("cursos");
   }
-  return datos;
+  return { datos, cargados };
 }
 
 /** El CV guardado, o el precargado si todavía no empezó uno. */
 export async function cvParaEditar(userId: string) {
   const fila = await prisma.curriculum.findUnique({ where: { userId } });
-  if (!fila) return { datos: await precargaCv(userId), completo: false, adjunto: null, actualizado: null };
+  if (!fila) {
+    const { datos, cargados } = await precargaCv(userId);
+    return { datos, cargados, nuevo: true, completo: false, adjunto: null, actualizado: null };
+  }
   const datos = leerCv(fila.datos);
   // El correo es el de la cuenta: si lo cambió, el CV lo sigue.
   const cuenta = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
   if (cuenta) datos.email = cuenta.email;
   return {
     datos,
+    cargados: [] as (keyof DatosCv)[],
+    nuevo: false,
     completo: Boolean(fila.completedAt),
     adjunto: fila.adjunto ? { nombre: fila.adjuntoNombre ?? "CV", size: fila.adjuntoSize ?? 0 } : null,
     actualizado: fila.updatedAt.toISOString(),

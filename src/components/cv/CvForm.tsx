@@ -1,90 +1,230 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import {
-  ESTADOS_ESTUDIO, HERRAMIENTAS, JORNADAS, MAX_ITEMS, MODALIDADES, NIVELES_EDUCATIVOS, NIVELES_HERRAMIENTA, NIVELES_IDIOMA,
-  PASOS_CV, PERFIL_MAX, PERFIL_MIN, SEXOS, SI_NO, VIAJAR,
-  cursoVacio, edad, estudioVacio, experienciaVacia, herramientasLegibles, idiomaVacio, nombreCompleto, periodoExperiencia, validarPaso,
-  type DatosCv, type PasoCv,
+  ANIOS_EXPERIENCIA, CATEGORIAS_LICENCIA, ESTADOS_ESTUDIO, HERRAMIENTAS, IDIOMAS_COMUNES, JORNADAS, MAX_ITEMS, MODALIDADES,
+  NIVELES_EDUCATIVOS, NIVELES_HERRAMIENTA, NIVELES_IDIOMA, PASOS_CV, PERFIL_MAX, PERFIL_MIN, PERSONAS_A_CARGO, SEXOS, SI_NO, VIAJAR,
+  cursoVacio, edad, estudioVacio, experienciaVacia, herramientasLegibles, idiomaVacio, nombreCompleto, periodoExperiencia,
+  primerPasoIncompleto, validarExperiencias, validarPaso,
+  type DatosCv, type Experiencia, type PasoCv, type SiNo,
 } from "@/lib/curriculum";
 
-const FIELD = "glass-field mt-1 w-full px-3 py-2.5 text-sm";
-const TOTAL = PASOS_CV.length;
+const FIELD = "glass-field mt-1 w-full px-3 py-3 text-base";
+const ACENTO_SEL = "border-[rgb(var(--accent-rgb))] bg-[rgb(var(--accent-rgb)/0.1)] text-[var(--accent-dark)]";
 
 type Adjunto = { nombre: string; size: number } | null;
+/** Respuestas de pantalla que no son un dato del CV («¿Hiciste cursos?»). */
+type Respuestas = { cursos: SiNo; idiomas: SiNo; adjunto: SiNo };
+
+type Pantalla = {
+  id: string;
+  paso: PasoCv;
+  pregunta: string;
+  ayuda?: string;
+  /** Datos que contesta: si todos vinieron de la cuenta y están bien, la pantalla se saltea. */
+  campos?: (keyof DatosCv)[];
+  visible?: (d: DatosCv, r: Respuestas) => boolean;
+  valida?: (d: DatosCv, r: Respuestas) => string | null;
+  /** Sin contestar, el botón dice «Saltear». */
+  vacia?: (d: DatosCv, r: Respuestas) => boolean;
+};
+
+const lleno = (v: string) => v.trim().length > 0;
 
 /**
- * «Crear mi CV»: el mismo formato que el alta del oferente (un paso por
- * pantalla, «Paso N de M», Atrás y Continuar) con los pasos del documento del
- * cliente. Cada «Continuar» guarda el borrador en el servidor.
+ * Una pregunta por pantalla, en el orden del documento «armado de cv» del
+ * cliente. Las de opciones avanzan solas al tocar; las de escribir tienen
+ * «Continuar». Cada pantalla pertenece a uno de los 13 pasos del documento.
+ */
+const PANTALLAS: Pantalla[] = [
+  { id: "foto", paso: "foto", pregunta: "Tu foto de perfil", ayuda: "Es opcional. Sin foto, el CV va con tus iniciales." },
+  { id: "nombre", paso: "personales", pregunta: "¿Cómo te llamás?", campos: ["nombre", "apellido"], valida: (d) => (lleno(d.nombre) && lleno(d.apellido) ? null : "Completá tu nombre y tu apellido.") },
+  { id: "nacimiento", paso: "personales", pregunta: "¿Cuándo naciste?", campos: ["nacimiento"], valida: (d) => { const anios = edad(d.nacimiento); return anios == null ? "Elegí tu fecha de nacimiento." : anios < 16 ? "Para postularte tenés que tener al menos 16 años." : null; } },
+  { id: "sexo", paso: "personales", pregunta: "¿Con qué sexo te identificás?", ayuda: "Opcional.", vacia: (d) => !d.sexo },
+  { id: "contacto", paso: "personales", pregunta: "¿Cómo te contactan?", campos: ["telefono", "direccion", "localidad"], valida: (d) => validarPaso("personales", d) },
+  { id: "nivel", paso: "formacion", pregunta: "¿Cuál es el nivel educativo más alto que alcanzaste?", campos: ["nivelEducativo"], valida: (d) => (d.nivelEducativo ? null : "Tocá tu nivel educativo.") },
+  { id: "estudios", paso: "formacion", pregunta: "¿Qué título o carrera tenés?", ayuda: "Terminada o en curso. Si no tenés una para cargar, salteá.", vacia: (d) => d.estudios.length === 0, valida: (d) => validarPaso("formacion", d) },
+  { id: "cursosPregunta", paso: "cursos", pregunta: "¿Hiciste cursos o capacitaciones relacionadas con tu trabajo?", campos: ["cursos"], valida: (_d, r) => (r.cursos ? null : "Tocá Sí o No.") },
+  { id: "cursos", paso: "cursos", pregunta: "¿Qué cursos hiciste?", campos: ["cursos"], visible: (_d, r) => r.cursos === "Sí", valida: (d) => (d.cursos.length ? validarPaso("cursos", d) : "Agregá al menos un curso, o volvé y tocá No.") },
+  { id: "herramientas", paso: "herramientas", pregunta: "¿Qué herramientas informáticas usás?", ayuda: "Tocá tu nivel en las que uses. Las que no, dejalas sin marcar.", vacia: (d) => herramientasLegibles(d).length === 0 && !lleno(d.software) },
+  { id: "idiomasPregunta", paso: "idiomas", pregunta: "¿Hablás otro idioma además del español?", valida: (_d, r) => (r.idiomas ? null : "Tocá Sí o No.") },
+  { id: "idiomas", paso: "idiomas", pregunta: "¿Qué idiomas hablás?", visible: (_d, r) => r.idiomas === "Sí", valida: (d) => (d.idiomas.length ? validarPaso("idiomas", d) : "Agregá al menos un idioma, o volvé y tocá No.") },
+  { id: "viajar", paso: "disponibilidad", pregunta: "¿Tenés disponibilidad para viajar?", vacia: (d) => !d.viajar },
+  { id: "licencia", paso: "disponibilidad", pregunta: "¿Tenés licencia de conducir?", vacia: (d) => !d.licencia, valida: (d) => validarPaso("disponibilidad", d) },
+  { id: "vehiculo", paso: "disponibilidad", pregunta: "¿Tenés vehículo propio?", vacia: (d) => !d.vehiculo },
+  { id: "trabaja", paso: "situacion", pregunta: "¿Estás trabajando actualmente?", campos: ["trabajaActualmente"], valida: (d) => validarPaso("situacion", d) },
+  { id: "experienciaPregunta", paso: "experiencia", pregunta: "¿Tenés experiencia laboral previa?", campos: ["tieneExperiencia"], valida: (d) => (d.tieneExperiencia ? null : "Tocá Sí o No.") },
+  { id: "experiencias", paso: "experiencia", pregunta: "Tus últimos trabajos y el actual", ayuda: "Empezá por el más nuevo. Trabajar por tu cuenta también cuenta.", campos: ["experiencias"], visible: (d) => d.tieneExperiencia === "Sí", valida: (d) => validarExperiencias(d) },
+  { id: "anios", paso: "experiencia", pregunta: "¿Cuántos años de experiencia tenés en tu profesión?", campos: ["aniosExperiencia"], valida: (d) => (d.aniosExperiencia ? null : "Tocá una opción.") },
+  { id: "lidero", paso: "experiencia", pregunta: "¿Lideraste equipos de trabajo?", campos: ["lideroEquipos"], valida: (d) => (!d.lideroEquipos ? "Tocá Sí o No." : d.lideroEquipos === "Sí" && !d.cantidadACargo ? "Tocá cuántas personas tuviste a cargo." : null) },
+  { id: "supervision", paso: "experiencia", pregunta: "¿Tenés experiencia en puestos de supervisión o gerencia?", campos: ["supervision"], valida: (d) => validarPaso("experiencia", d) },
+  { id: "modalidad", paso: "modalidad", pregunta: "¿Qué modalidad de trabajo buscás?", campos: ["modalidad"], valida: (d) => (d.modalidad ? null : "Tocá una opción.") },
+  { id: "jornada", paso: "modalidad", pregunta: "¿Qué tipo de jornada buscás?", campos: ["jornada"], valida: (d) => validarPaso("modalidad", d) },
+  { id: "perfil", paso: "perfil", pregunta: "Contanos brevemente sobre vos", ayuda: "Resumí tu experiencia, fortalezas, conocimientos y objetivos profesionales.", campos: ["perfil"], valida: (d) => validarPaso("perfil", d) },
+  { id: "adjunto", paso: "adjunto", pregunta: "¿Tenés tu CV en un archivo?", ayuda: "Opcional: con lo que completaste ya armamos tu CV en PDF.", vacia: (_d, r) => r.adjunto !== "Sí" },
+  { id: "revision", paso: "revision", pregunta: "Revisá antes de terminar" },
+];
+
+const IDEAS_PERFIL = [
+  "Soy responsable y puntual.",
+  "Me gusta trabajar en equipo.",
+  "Aprendo rápido.",
+  "Tengo buen trato con la gente.",
+  "Busco un trabajo estable para crecer.",
+];
+
+const pasoDe = (id: PasoCv) => PASOS_CV.findIndex((p) => p.id === id);
+
+/**
+ * «Crear mi CV». Si la cuenta ya tiene datos (KYC, perfil de oferente,
+ * matrículas), arranca con todo eso cargado y saltea esas preguntas: pregunta
+ * solo lo que falta. Todo se ve y se edita en la revisión del final.
  */
 export function CvForm({
   inicial,
+  cargados,
+  nuevo,
   completo,
   adjuntoInicial,
   avatarUrl,
   nombreCuenta,
+  esPro,
   volverA,
 }: {
   inicial: DatosCv;
+  cargados: (keyof DatosCv)[];
+  nuevo: boolean;
   completo: boolean;
   adjuntoInicial: Adjunto;
   avatarUrl: string | null;
   nombreCuenta: string;
+  /** Oferente aprobado: la foto se guarda en su perfil de Ofrezco. */
+  esPro: boolean;
   volverA: string;
 }) {
+  const respuestasIniciales: Respuestas = {
+    cursos: inicial.cursos.length ? "Sí" : completo ? "No" : "",
+    idiomas: inicial.idiomas.length ? "Sí" : completo ? "No" : "",
+    adjunto: adjuntoInicial ? "Sí" : completo ? "No" : "",
+  };
+
+  // Lo que ya vino de la cuenta y está bien no se vuelve a preguntar.
+  const saltadas = useMemo(() => {
+    const set = new Set<string>();
+    if (!nuevo) return set;
+    for (const p of PANTALLAS) {
+      if (p.id === "foto") { if (avatarUrl) set.add(p.id); continue; }
+      if (p.campos?.length && p.campos.every((c) => cargados.includes(c)) && !p.valida?.(inicial, respuestasIniciales)) set.add(p.id);
+    }
+    return set;
+    // Se calcula una sola vez, con lo que trajo la cuenta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [d, setD] = useState<DatosCv>(inicial);
-  const [paso, setPaso] = useState(completo ? TOTAL : 1);
+  const [r, setR] = useState<Respuestas>(respuestasIniciales);
+  const [foto, setFoto] = useState<string | null>(avatarUrl);
+  const [actual, setActual] = useState<string>(() => {
+    if (completo) return "revision";
+    if (!nuevo) {
+      const falta = primerPasoIncompleto(inicial);
+      return falta ? PANTALLAS.find((p) => p.paso === falta.paso)?.id ?? "foto" : "revision";
+    }
+    return PANTALLAS.find((p) => !set(p.id) && (!p.visible || p.visible(inicial, respuestasIniciales)))?.id ?? "revision";
+    function set(id: string) { return saltadas.has(id); }
+  });
+  /** Vino desde «Editar» de la revisión: al terminar ese paso vuelve a la revisión. */
+  const [editando, setEditando] = useState<PasoCv | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [listo, setListo] = useState(false);
   const [adjunto, setAdjunto] = useState<Adjunto>(adjuntoInicial);
   const [subiendo, setSubiendo] = useState(false);
   const arriba = useRef<HTMLDivElement>(null);
-  const actual = PASOS_CV[paso - 1];
+
+  const pantalla = PANTALLAS.find((p) => p.id === actual) ?? PANTALLAS[0];
+  const visibles = (dd: DatosCv, rr: Respuestas) => PANTALLAS.filter((p) => !p.visible || p.visible(dd, rr));
+  const enCamino = visibles(d, r).filter((p) => !saltadas.has(p.id) || p.id === actual);
+  const avance = Math.max(1, enCamino.findIndex((p) => p.id === actual) + 1);
+  const indicePaso = pasoDe(pantalla.paso);
+  const yaCargado = nuevo && saltadas.size > 0 && enCamino[0]?.id === actual;
+
+  function ir(id: string) {
+    setError(null);
+    setActual(id);
+    arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function guardarBorrador(datos: DatosCv) {
+    void fetch("/api/cv", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos }) }).catch(() => null);
+  }
+
+  /** Valida la pantalla y pasa a la próxima que haga falta contestar. */
+  function avanzar(dd: DatosCv = d, rr: Respuestas = r) {
+    const problema = pantalla.valida?.(dd, rr);
+    if (problema) return setError(problema);
+    guardarBorrador(dd);
+    const lista = visibles(dd, rr);
+    let i = lista.findIndex((p) => p.id === actual) + 1;
+    while (i < lista.length - 1 && !editando && saltadas.has(lista[i].id)) i++;
+    const proxima = lista[Math.min(i, lista.length - 1)];
+    if (editando && proxima.paso !== editando) {
+      setEditando(null);
+      return ir("revision");
+    }
+    ir(proxima.id);
+  }
+
+  function retroceder() {
+    const lista = visibles(d, r);
+    let i = lista.findIndex((p) => p.id === actual) - 1;
+    while (i > 0 && !editando && saltadas.has(lista[i].id)) i--;
+    if (i >= 0 && !(saltadas.has(lista[i].id) && !editando)) ir(lista[i].id);
+  }
+
+  /** Tocar una opción: guarda y, si no hay nada más que completar acá, avanza solo. */
+  function elegir(cambio: Partial<DatosCv>, rCambio: Partial<Respuestas> = {}, seguir = true) {
+    const dd = { ...d, ...cambio };
+    const rr = { ...r, ...rCambio };
+    setD(dd);
+    setR(rr);
+    setError(null);
+    if (seguir) window.setTimeout(() => avanzar(dd, rr), 180);
+  }
 
   const set = <K extends keyof DatosCv>(clave: K, valor: DatosCv[K]) => {
     setD((prev) => ({ ...prev, [clave]: valor }));
     setError(null);
   };
 
-  /** Cambia un elemento de una lista (estudios, cursos, idiomas, experiencias). */
   function editarItem<K extends "estudios" | "cursos" | "idiomas" | "experiencias">(clave: K, i: number, cambio: Partial<DatosCv[K][number]>) {
     setD((prev) => ({ ...prev, [clave]: (prev[clave] as DatosCv[K][number][]).map((item, j) => (j === i ? { ...item, ...cambio } : item)) }));
     setError(null);
   }
 
-  async function guardarBorrador(datos: DatosCv) {
-    await fetch("/api/cv", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos }) }).catch(() => null);
-  }
-
-  function irA(n: number) {
+  async function cambiarFoto(archivo: File | undefined) {
+    if (!archivo) return;
+    setSubiendo(true);
     setError(null);
-    setPaso(n);
-    arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  async function continuar() {
-    const problema = validarPaso(actual.id, d);
-    if (problema) return setError(problema);
-    void guardarBorrador(d);
-    irA(Math.min(TOTAL, paso + 1));
-  }
-
-  async function finalizar() {
-    setBusy(true);
-    setError(null);
-    const res = await fetch("/api/cv", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos: d }) }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { error?: string; paso?: number } | null;
-    setBusy(false);
-    if (!res?.ok) {
-      if (data?.paso) setPaso(data.paso);
-      return setError(data?.error ?? "No pudimos guardar tu CV. Probá de nuevo.");
+    try {
+      const fd = new FormData();
+      fd.append("file", archivo);
+      const up = await fetch("/api/upload", { method: "POST", body: fd });
+      const subida = await up.json().catch(() => ({}));
+      if (!up.ok) throw new Error(subida.error ?? "No pudimos subir la foto.");
+      const res = esPro
+        ? await fetch("/api/pro/perfil", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ avatarUrl: subida.url }) })
+        : await fetch("/api/perfil", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nombreCuenta, avatarUrl: subida.url }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "No pudimos guardar la foto.");
+      setFoto(subida.url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No pudimos cambiar la foto.");
+    } finally {
+      setSubiendo(false);
     }
-    setListo(true);
-    arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function subirAdjunto(archivo: File | undefined) {
@@ -107,253 +247,259 @@ export function CvForm({
     setAdjunto(null);
   }
 
+  async function finalizar() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/cv", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos: d }) }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { error?: string; paso?: number } | null;
+    setBusy(false);
+    if (!res?.ok) {
+      const paso = data?.paso ? PASOS_CV[data.paso - 1]?.id : null;
+      const destino = paso ? PANTALLAS.find((p) => p.paso === paso && (!p.visible || p.visible(d, r)) && p.valida?.(d, r)) ?? PANTALLAS.find((p) => p.paso === paso) : null;
+      if (destino) { setEditando(destino.paso); setActual(destino.id); }
+      return setError(data?.error ?? "No pudimos guardar tu CV. Probá de nuevo.");
+    }
+    setListo(true);
+    arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   if (listo) {
     return (
-      <div ref={arriba} className="mx-auto max-w-3xl scroll-mt-24 space-y-5">
-        <div className="glass glass-solid space-y-4 rounded-2xl p-6 text-center">
-          <p className="text-4xl" aria-hidden>✅</p>
+      <div ref={arriba} className="mx-auto max-w-xl scroll-mt-24">
+        <div className="glass glass-solid space-y-4 rounded-3xl p-6 text-center">
+          <p className="text-5xl" aria-hidden>✅</p>
           <h1 className="text-2xl font-bold text-slate-900">¡Tu CV quedó listo!</h1>
-          <p className="text-sm text-slate-600">Administración ya lo puede ver y te va a acercar por privado las ofertas de trabajo en relación de dependencia que te sirvan. Lo podés editar cuando quieras desde tu perfil.</p>
-          <div className="flex flex-col justify-center gap-2 sm:flex-row">
-            <a href="/api/cv/pdf" className="glass-btn px-5 py-2.5 text-sm">Descargar mi CV (PDF)</a>
-            <Link href={volverA} className="glass-btn glass-btn-ghost px-5 py-2.5 text-sm">Volver a mi perfil</Link>
+          <p className="text-slate-600">Administración ya lo puede ver y te va a acercar por privado las ofertas de trabajo que te sirvan. Lo podés editar cuando quieras desde tu perfil.</p>
+          <div className="flex flex-col gap-2">
+            <a href="/api/cv/pdf" className="glass-btn px-5 py-3">Descargar mi CV (PDF)</a>
+            <Link href={volverA} className="glass-btn glass-btn-ghost px-5 py-3">Volver a mi perfil</Link>
           </div>
         </div>
       </div>
     );
   }
 
+  const respondida = pantalla.vacia ? !pantalla.vacia(d, r) : true;
+  const opcional = Boolean(pantalla.vacia);
+
   return (
-    <div ref={arriba} className="mx-auto max-w-3xl scroll-mt-24 space-y-5">
-      <div className="flex items-start justify-between gap-3">
+    <div ref={arriba} className="mx-auto max-w-xl scroll-mt-24 space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <Link href={volverA} className="text-sm font-semibold text-slate-500 hover:text-slate-700">← Mi perfil</Link>
+        <span className="rounded-full bg-[rgb(var(--accent-rgb)/0.1)] px-3 py-1 text-xs font-bold text-[var(--accent-dark)]">
+          Paso {indicePaso + 1} de {PASOS_CV.length} · {PASOS_CV[indicePaso].titulo}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-white/60" role="progressbar" aria-valuemin={1} aria-valuemax={enCamino.length} aria-valuenow={avance} aria-label="Avance del CV">
+        <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style={{ width: `${(avance / enCamino.length) * 100}%` }} />
+      </div>
+
+      {yaCargado && (
+        <p className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">
+          ✨ Ya completamos con los datos de tu cuenta lo que teníamos. Te preguntamos solo lo que falta; al final podés revisar todo.
+        </p>
+      )}
+
+      <section className="glass glass-solid space-y-5 rounded-3xl p-5 sm:p-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{completo ? "Editar mi CV" : "Crear mi CV"}</h1>
-          <p className="mt-1 text-sm text-slate-500">Para recibir ofertas laborales en relación de dependencia. Se guarda solo en cada paso: podés dejarlo y seguir después.</p>
+          <h1 className="text-xl leading-tight font-bold text-slate-900 sm:text-2xl">{pantalla.pregunta}</h1>
+          {pantalla.ayuda && <p className="mt-1 text-sm text-slate-500">{pantalla.ayuda}</p>}
         </div>
-        <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">Paso {paso} de {TOTAL}</span>
-      </div>
 
-      <div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/70" role="progressbar" aria-valuemin={1} aria-valuemax={TOTAL} aria-valuenow={paso} aria-label="Avance del CV">
-          <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all" style={{ width: `${(paso / TOTAL) * 100}%` }} />
-        </div>
-        <p className="mt-1.5 text-xs font-semibold text-slate-500">{actual.titulo}{actual.obligatorio ? "" : " · opcional"}</p>
-      </div>
-
-      <div className="glass glass-solid space-y-5 rounded-2xl p-5 sm:p-6">
-        {actual.id === "personales" && (
-          <>
-            <div className="flex items-center gap-3 rounded-xl bg-white/60 p-3">
-              <Avatar name={nombreCompleto(d) || nombreCuenta} color="#2563eb" src={avatarUrl} size={56} />
-              <p className="text-sm text-slate-600">{avatarUrl ? "Es la foto de tu perfil y va en el CV." : "Sin foto: el CV va con tus iniciales."} La cambiás desde <Link href={volverA} className="font-semibold text-blue-700 underline">Mi perfil</Link>.</p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo label="Nombre"><input value={d.nombre} onChange={(e) => set("nombre", e.target.value)} maxLength={60} autoComplete="given-name" className={FIELD} /></Campo>
-              <Campo label="Apellido"><input value={d.apellido} onChange={(e) => set("apellido", e.target.value)} maxLength={60} autoComplete="family-name" className={FIELD} /></Campo>
-              <Campo label="Fecha de nacimiento" ayuda={edad(d.nacimiento) != null ? `${edad(d.nacimiento)} años` : undefined}>
-                <input type="date" value={d.nacimiento} onChange={(e) => set("nacimiento", e.target.value)} max={new Date().toISOString().slice(0, 10)} className={FIELD} />
-              </Campo>
-              <Campo label="Teléfono celular"><input value={d.telefono} onChange={(e) => set("telefono", e.target.value)} maxLength={30} inputMode="tel" autoComplete="tel" placeholder="Ej: 379 4123456" className={FIELD} /></Campo>
-              <Campo label="Correo electrónico" ayuda="Es el de tu cuenta."><input value={d.email} readOnly className={`${FIELD} opacity-70`} /></Campo>
-              <Campo label="Localidad"><input value={d.localidad} onChange={(e) => set("localidad", e.target.value)} maxLength={120} className={FIELD} /></Campo>
-            </div>
-            <Campo label="Dirección"><input value={d.direccion} onChange={(e) => set("direccion", e.target.value)} maxLength={120} autoComplete="street-address" className={FIELD} /></Campo>
-            <Opciones legend="¿Con qué sexo te identificás?" opcional opciones={SEXOS} valor={d.sexo} onChange={(v) => set("sexo", v)} />
-          </>
+        {actual === "foto" && (
+          <div className="flex flex-col items-center gap-4">
+            <Avatar name={nombreCompleto(d) || nombreCuenta} color="#2563eb" src={foto} size={112} />
+            <label className={`glass-btn glass-btn-ghost cursor-pointer px-5 py-3 ${subiendo ? "pointer-events-none opacity-60" : ""}`}>
+              📷 {subiendo ? "Subiendo…" : foto ? "Cambiar la foto" : "Sacar o elegir una foto"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { void cambiarFoto(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          </div>
         )}
 
-        {actual.id === "formacion" && (
-          <>
-            <Opciones legend="Nivel educativo más alto" opciones={NIVELES_EDUCATIVOS} valor={d.nivelEducativo} onChange={(v) => set("nivelEducativo", v)} />
-            <Lista
-              titulo="Estudios"
-              ayuda="Título o carrera de cada estudio, terminado o no."
-              items={d.estudios}
-              agregar={() => set("estudios", [...d.estudios, estudioVacio()])}
-              quitar={(i) => set("estudios", d.estudios.filter((_, j) => j !== i))}
-              textoAgregar="Agregar otro estudio"
-              render={(e, i) => (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Campo label="Título o carrera"><input value={e.titulo} onChange={(ev) => editarItem("estudios", i, { titulo: ev.target.value })} maxLength={120} placeholder="Ej: Técnico electromecánico" className={FIELD} /></Campo>
-                  <Campo label="Institución"><input value={e.institucion} onChange={(ev) => editarItem("estudios", i, { institucion: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                  <Campo label="Año de inicio" opcional><input value={e.inicio} onChange={(ev) => editarItem("estudios", i, { inicio: ev.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="Ej: 2015" className={FIELD} /></Campo>
-                  <Campo label="Estado">
-                    <select value={e.estado} onChange={(ev) => editarItem("estudios", i, { estado: ev.target.value })} className={FIELD}>
-                      <option value="">Elegí</option>
-                      {ESTADOS_ESTUDIO.map((op) => <option key={op}>{op}</option>)}
-                    </select>
-                  </Campo>
-                </div>
-              )}
-            />
-          </>
+        {actual === "nombre" && (
+          <div className="space-y-3">
+            <Campo label="Nombre"><input value={d.nombre} onChange={(e) => set("nombre", e.target.value)} maxLength={60} autoComplete="given-name" className={FIELD} /></Campo>
+            <Campo label="Apellido"><input value={d.apellido} onChange={(e) => set("apellido", e.target.value)} maxLength={60} autoComplete="family-name" className={FIELD} /></Campo>
+          </div>
         )}
 
-        {actual.id === "cursos" && (
-          <Lista
-            titulo="Cursos y capacitaciones"
-            ayuda="Cursos, talleres o certificaciones que sumen a tu búsqueda. Si no tenés, seguí de largo."
-            items={d.cursos}
-            agregar={() => set("cursos", [...d.cursos, cursoVacio()])}
-            quitar={(i) => set("cursos", d.cursos.filter((_, j) => j !== i))}
-            textoAgregar={d.cursos.length ? "Agregar otro curso" : "Agregar un curso"}
-            render={(c, i) => (
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Campo label="Nombre del curso"><input value={c.nombre} onChange={(ev) => editarItem("cursos", i, { nombre: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                <Campo label="Institución" opcional><input value={c.institucion} onChange={(ev) => editarItem("cursos", i, { institucion: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                <Campo label="Año" opcional><input value={c.anio} onChange={(ev) => editarItem("cursos", i, { anio: ev.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="Ej: 2023" className={FIELD} /></Campo>
-              </div>
-            )}
-          />
-        )}
-
-        {actual.id === "herramientas" && (
-          <>
-            {HERRAMIENTAS.map((h) => (
-              <Opciones key={h} legend={h} opciones={NIVELES_HERRAMIENTA} valor={d.herramientas[h]} onChange={(v) => set("herramientas", { ...d.herramientas, [h]: v })} />
-            ))}
-            <Campo label="¿Usás algún software específico de tu trabajo?" opcional ayuda="Ej: SAP, Tango, Bejerman, AutoCAD, SolidWorks, Photoshop, algún CRM o ERP.">
-              <textarea value={d.software} onChange={(e) => set("software", e.target.value)} maxLength={300} rows={2} className={`${FIELD} resize-none`} />
-            </Campo>
-          </>
-        )}
-
-        {actual.id === "idiomas" && (
-          <Lista
-            titulo="Idiomas"
-            ayuda="Además del español. Si no hablás otro, seguí de largo."
-            items={d.idiomas}
-            agregar={() => set("idiomas", [...d.idiomas, idiomaVacio()])}
-            quitar={(i) => set("idiomas", d.idiomas.filter((_, j) => j !== i))}
-            textoAgregar={d.idiomas.length ? "Agregar otro idioma" : "Agregar un idioma"}
-            render={(idioma, i) => (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Campo label="Idioma">
-                  <input value={idioma.idioma} onChange={(ev) => editarItem("idiomas", i, { idioma: ev.target.value })} maxLength={40} list="cv-idiomas" placeholder="Ej: Inglés" className={FIELD} />
-                </Campo>
-                <Campo label="Nivel">
-                  <select value={idioma.nivel} onChange={(ev) => editarItem("idiomas", i, { nivel: ev.target.value })} className={FIELD}>
-                    <option value="">Elegí</option>
-                    {NIVELES_IDIOMA.map((op) => <option key={op}>{op}</option>)}
-                  </select>
-                </Campo>
-              </div>
-            )}
-          />
-        )}
-
-        {actual.id === "disponibilidad" && (
-          <>
-            <Opciones legend="¿Tenés disponibilidad para viajar?" opciones={VIAJAR} valor={d.viajar} onChange={(v) => set("viajar", v)} />
-            <Opciones legend="¿Tenés licencia de conducir?" opciones={SI_NO} valor={d.licencia} onChange={(v) => set("licencia", v as DatosCv["licencia"])} />
-            {d.licencia === "Sí" && <Campo label="¿Qué categoría?"><input value={d.licenciaCategoria} onChange={(e) => set("licenciaCategoria", e.target.value)} maxLength={20} placeholder="Ej: B1" className={FIELD} /></Campo>}
-            <Opciones legend="¿Tenés vehículo propio?" opciones={SI_NO} valor={d.vehiculo} onChange={(v) => set("vehiculo", v as DatosCv["vehiculo"])} />
-          </>
-        )}
-
-        {actual.id === "experiencia" && (
-          <>
-            <Opciones legend="¿Estás trabajando actualmente?" opciones={SI_NO} valor={d.trabajaActualmente} onChange={(v) => set("trabajaActualmente", v as DatosCv["trabajaActualmente"])} />
-            <Opciones legend="¿Tenés experiencia laboral previa?" opciones={SI_NO} valor={d.tieneExperiencia} onChange={(v) => setD((prev) => ({ ...prev, tieneExperiencia: v as DatosCv["tieneExperiencia"], experiencias: v === "Sí" && prev.experiencias.length === 0 ? [experienciaVacia()] : prev.experiencias }))} />
-            {d.tieneExperiencia === "Sí" && (
-              <Lista
-                titulo="Experiencia laboral"
-                ayuda="De la más nueva a la más vieja. Tu trabajo por cuenta propia también cuenta."
-                items={d.experiencias}
-                agregar={() => set("experiencias", [...d.experiencias, experienciaVacia()])}
-                quitar={(i) => set("experiencias", d.experiencias.filter((_, j) => j !== i))}
-                textoAgregar="Agregar otra experiencia laboral"
-                render={(x, i) => (
-                  <div className="space-y-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <Campo label="Empresa"><input value={x.empresa} onChange={(ev) => editarItem("experiencias", i, { empresa: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                      <Campo label="Puesto"><input value={x.puesto} onChange={(ev) => editarItem("experiencias", i, { puesto: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
-                      <Campo label="Fecha de ingreso"><input type="month" value={x.desde} onChange={(ev) => editarItem("experiencias", i, { desde: ev.target.value })} placeholder="AAAA-MM" className={FIELD} /></Campo>
-                      {!x.actual && <Campo label="Fecha de egreso"><input type="month" value={x.hasta} onChange={(ev) => editarItem("experiencias", i, { hasta: ev.target.value })} placeholder="AAAA-MM" className={FIELD} /></Campo>}
-                    </div>
-                    <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={x.actual} onChange={(ev) => editarItem("experiencias", i, { actual: ev.target.checked, hasta: ev.target.checked ? "" : x.hasta })} className="size-4" />Es mi trabajo actual</label>
-                    <Campo label="Principales responsabilidades" opcional>
-                      <textarea value={x.tareas} onChange={(ev) => editarItem("experiencias", i, { tareas: ev.target.value })} maxLength={600} rows={3} className={`${FIELD} resize-none`} />
-                    </Campo>
-                  </div>
-                )}
-              />
-            )}
-            <Opciones legend="¿Tuviste personas a cargo?" opciones={SI_NO} valor={d.personasACargo} onChange={(v) => set("personasACargo", v as DatosCv["personasACargo"])} />
-            {d.personasACargo === "Sí" && <Campo label="Contanos brevemente"><input value={d.personasACargoDetalle} onChange={(e) => set("personasACargoDetalle", e.target.value)} maxLength={300} placeholder="Ej: un equipo de 4 técnicos de mantenimiento" className={FIELD} /></Campo>}
-            <div className="space-y-4 rounded-xl bg-white/50 p-4 ring-1 ring-slate-200">
-              <p className="text-sm font-semibold text-slate-900">Unas preguntas más, para las búsquedas</p>
-              <Campo label="¿Cuántos años de experiencia tenés en tu profesión?"><input value={d.aniosExperiencia} onChange={(e) => set("aniosExperiencia", e.target.value.replace(/\D/g, "").slice(0, 2))} inputMode="numeric" placeholder="0" className={`${FIELD} max-w-32`} /></Campo>
-              <Opciones legend="¿Lideraste equipos de trabajo?" opciones={SI_NO} valor={d.lideroEquipos} onChange={(v) => set("lideroEquipos", v as DatosCv["lideroEquipos"])} />
-              {d.lideroEquipos === "Sí" && <Campo label="¿Cuántas personas tuviste a cargo, como máximo?"><input value={d.cantidadACargo} onChange={(e) => set("cantidadACargo", e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" className={`${FIELD} max-w-32`} /></Campo>}
-              <Opciones legend="¿Tenés experiencia en puestos de supervisión o gerencia?" opciones={SI_NO} valor={d.supervision} onChange={(v) => set("supervision", v as DatosCv["supervision"])} />
-            </div>
-          </>
-        )}
-
-        {actual.id === "modalidad" && (
-          <>
-            <Opciones legend="Modalidad de trabajo que buscás" opciones={MODALIDADES} valor={d.modalidad} onChange={(v) => set("modalidad", v)} />
-            <Opciones legend="Jornada" opciones={JORNADAS} valor={d.jornada} onChange={(v) => set("jornada", v)} />
-          </>
-        )}
-
-        {actual.id === "perfil" && (
-          <Campo label="Contanos brevemente sobre vos" ayuda={`Resumí tu experiencia, fortalezas, conocimientos y objetivos profesionales. ${d.perfil.trim().length}/${PERFIL_MAX} (mínimo ${PERFIL_MIN}).`}>
-            <textarea value={d.perfil} onChange={(e) => set("perfil", e.target.value)} maxLength={PERFIL_MAX} rows={7} className={`${FIELD} resize-none`} />
+        {actual === "nacimiento" && (
+          <Campo label="Fecha de nacimiento" ayuda={edad(d.nacimiento) != null ? `Tenés ${edad(d.nacimiento)} años.` : undefined}>
+            <input type="date" value={d.nacimiento} onChange={(e) => set("nacimiento", e.target.value)} max={new Date().toISOString().slice(0, 10)} className={FIELD} />
           </Campo>
         )}
 
-        {actual.id === "adjunto" && (
+        {actual === "sexo" && <Opciones opciones={SEXOS} valor={d.sexo} onElegir={(v) => elegir({ sexo: v })} />}
+
+        {actual === "contacto" && (
           <div className="space-y-3">
-            <p className="text-sm text-slate-600">Con lo que completaste ya armamos tu CV en PDF. Si además tenés uno propio actualizado, subilo y administración lo ve junto al otro.</p>
-            {adjunto ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/70 p-3 text-sm ring-1 ring-slate-200">
-                <span>📄 <strong>{adjunto.nombre}</strong> <span className="text-slate-500">({Math.max(1, Math.round(adjunto.size / 1024))} KB)</span></span>
-                <button type="button" onClick={quitarAdjunto} disabled={subiendo} className="glass-btn glass-btn-ghost px-3 py-1.5 text-xs disabled:opacity-60">Quitar</button>
-              </div>
-            ) : null}
-            <label className="block text-sm font-medium">{adjunto ? "Reemplazarlo por otro" : "Tu CV"} <span className="font-normal text-slate-500">(PDF, DOC o DOCX, hasta 5 MB)</span>
-              <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={subiendo} onChange={(e) => { void subirAdjunto(e.target.files?.[0]); e.target.value = ""; }} className="mt-1 block w-full text-sm" />
-            </label>
-            {subiendo && <p role="status" className="text-sm text-slate-500">Guardando…</p>}
+            <Campo label="Teléfono celular"><input value={d.telefono} onChange={(e) => set("telefono", e.target.value)} maxLength={30} inputMode="tel" autoComplete="tel" placeholder="Ej: 379 4123456" className={FIELD} /></Campo>
+            <Campo label="Dirección"><input value={d.direccion} onChange={(e) => set("direccion", e.target.value)} maxLength={120} autoComplete="street-address" className={FIELD} /></Campo>
+            <Campo label="Localidad"><input value={d.localidad} onChange={(e) => set("localidad", e.target.value)} maxLength={120} className={FIELD} /></Campo>
+            <Campo label="Correo electrónico" ayuda="Es el de tu cuenta."><input value={d.email} readOnly className={`${FIELD} opacity-70`} /></Campo>
           </div>
         )}
 
-        {actual.id === "revision" && <Revision d={d} adjunto={adjunto} irA={irA} />}
+        {actual === "nivel" && <Opciones opciones={NIVELES_EDUCATIVOS} valor={d.nivelEducativo} onElegir={(v) => elegir({ nivelEducativo: v })} />}
 
-        {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {actual === "estudios" && (
+          <Lista items={d.estudios} quitar={(i) => set("estudios", d.estudios.filter((_, j) => j !== i))} agregar={() => set("estudios", [...d.estudios, estudioVacio()])} textoAgregar={d.estudios.length ? "Agregar otro estudio" : "Agregar un estudio"}
+            render={(e, i) => (
+              <div className="space-y-3">
+                <Campo label="Título o carrera"><input value={e.titulo} onChange={(ev) => editarItem("estudios", i, { titulo: ev.target.value })} maxLength={120} placeholder="Ej: Técnico electromecánico" className={FIELD} /></Campo>
+                <Campo label="Institución"><input value={e.institucion} onChange={(ev) => editarItem("estudios", i, { institucion: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
+                <Campo label="Año de inicio" opcional><input value={e.inicio} onChange={(ev) => editarItem("estudios", i, { inicio: ev.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="Ej: 2015" className={FIELD} /></Campo>
+                <Chips titulo="Estado" opciones={ESTADOS_ESTUDIO} valor={e.estado} onElegir={(v) => editarItem("estudios", i, { estado: v })} />
+              </div>
+            )}
+          />
+        )}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          <div className="flex gap-2">
-            <Link href={volverA} className="glass-btn glass-btn-ghost px-4 py-2.5 text-sm">Volver a mi perfil</Link>
-            {paso > 1 && <button type="button" onClick={() => { void guardarBorrador(d); irA(paso - 1); }} className="glass-btn glass-btn-ghost px-4 py-2.5 text-sm">Atrás</button>}
+        {actual === "cursosPregunta" && <Opciones opciones={SI_NO} valor={r.cursos} columnas onElegir={(v) => elegir({ cursos: v === "Sí" ? (d.cursos.length ? d.cursos : [cursoVacio()]) : [] }, { cursos: v as SiNo })} />}
+
+        {actual === "cursos" && (
+          <Lista items={d.cursos} quitar={(i) => set("cursos", d.cursos.filter((_, j) => j !== i))} agregar={() => set("cursos", [...d.cursos, cursoVacio()])} textoAgregar="Agregar otro curso"
+            render={(c, i) => (
+              <div className="space-y-3">
+                <Campo label="Nombre del curso"><input value={c.nombre} onChange={(ev) => editarItem("cursos", i, { nombre: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
+                <Campo label="Institución" opcional><input value={c.institucion} onChange={(ev) => editarItem("cursos", i, { institucion: ev.target.value })} maxLength={120} className={FIELD} /></Campo>
+                <Campo label="Año de realización" opcional><input value={c.anio} onChange={(ev) => editarItem("cursos", i, { anio: ev.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" placeholder="Ej: 2023" className={FIELD} /></Campo>
+              </div>
+            )}
+          />
+        )}
+
+        {actual === "herramientas" && (
+          <div className="space-y-4">
+            {HERRAMIENTAS.map((h) => (
+              <Chips key={h} titulo={h} opciones={NIVELES_HERRAMIENTA} valor={d.herramientas[h]} desmarcable onElegir={(v) => set("herramientas", { ...d.herramientas, [h]: v })} />
+            ))}
+            <Campo label="¿Usás algún software específico de tu trabajo?" opcional ayuda="Ej: SAP, Tango, Bejerman, AutoCAD, SolidWorks, Photoshop, CRM, ERP.">
+              <input value={d.software} onChange={(e) => set("software", e.target.value)} maxLength={300} className={FIELD} />
+            </Campo>
           </div>
-          {paso < TOTAL ? (
-            <button type="button" onClick={continuar} disabled={subiendo} className="glass-btn px-5 py-2.5 text-sm disabled:opacity-60">{actual.obligatorio ? "Continuar" : vacio(actual.id, d, adjunto) ? "Saltear este paso" : "Continuar"}</button>
+        )}
+
+        {actual === "idiomasPregunta" && <Opciones opciones={SI_NO} valor={r.idiomas} columnas onElegir={(v) => elegir({ idiomas: v === "Sí" ? (d.idiomas.length ? d.idiomas : [idiomaVacio()]) : [] }, { idiomas: v as SiNo })} />}
+
+        {actual === "idiomas" && (
+          <Lista items={d.idiomas} quitar={(i) => set("idiomas", d.idiomas.filter((_, j) => j !== i))} agregar={() => set("idiomas", [...d.idiomas, idiomaVacio()])} textoAgregar="Agregar otro idioma"
+            render={(idioma, i) => {
+              const comun = (IDIOMAS_COMUNES as readonly string[]).includes(idioma.idioma);
+              const otro = !comun && idioma.idioma !== "";
+              return (
+                <div className="space-y-3">
+                  <Chips titulo="Idioma" opciones={[...IDIOMAS_COMUNES, "Otro"]} valor={comun ? idioma.idioma : otro ? "Otro" : ""} onElegir={(v) => editarItem("idiomas", i, { idioma: v === "Otro" ? " " : v })} />
+                  {otro && <Campo label="¿Cuál?"><input value={idioma.idioma.trimStart()} onChange={(ev) => editarItem("idiomas", i, { idioma: ev.target.value || " " })} maxLength={40} autoFocus className={FIELD} /></Campo>}
+                  <Chips titulo="Nivel" opciones={NIVELES_IDIOMA} valor={idioma.nivel} onElegir={(v) => editarItem("idiomas", i, { nivel: v })} />
+                </div>
+              );
+            }}
+          />
+        )}
+
+        {actual === "viajar" && <Opciones opciones={VIAJAR} valor={d.viajar} onElegir={(v) => elegir({ viajar: v })} />}
+
+        {actual === "licencia" && (
+          <div className="space-y-4">
+            <Opciones opciones={SI_NO} valor={d.licencia} columnas onElegir={(v) => elegir({ licencia: v as SiNo, licenciaCategoria: v === "Sí" ? d.licenciaCategoria : "" }, {}, v === "No")} />
+            {d.licencia === "Sí" && (
+              <ChipsVarios titulo="¿Qué categoría?" opciones={CATEGORIAS_LICENCIA} valor={d.licenciaCategoria} onCambiar={(v) => set("licenciaCategoria", v)} />
+            )}
+          </div>
+        )}
+
+        {actual === "vehiculo" && <Opciones opciones={SI_NO} valor={d.vehiculo} columnas onElegir={(v) => elegir({ vehiculo: v as SiNo })} />}
+
+        {actual === "trabaja" && <Opciones opciones={SI_NO} valor={d.trabajaActualmente} columnas onElegir={(v) => elegir({ trabajaActualmente: v as SiNo })} />}
+
+        {actual === "experienciaPregunta" && <Opciones opciones={SI_NO} valor={d.tieneExperiencia} columnas onElegir={(v) => elegir({ tieneExperiencia: v as SiNo, experiencias: v === "Sí" && d.experiencias.length === 0 ? [experienciaVacia()] : d.experiencias })} />}
+
+        {actual === "experiencias" && (
+          <Lista items={d.experiencias} quitar={(i) => set("experiencias", d.experiencias.filter((_, j) => j !== i))} agregar={() => set("experiencias", [...d.experiencias, experienciaVacia()])} textoAgregar="Agregar otra experiencia laboral"
+            render={(x, i) => <Trabajo x={x} cambiar={(cambio) => editarItem("experiencias", i, cambio)} />}
+          />
+        )}
+
+        {actual === "anios" && <Opciones opciones={ANIOS_EXPERIENCIA} valor={d.aniosExperiencia} onElegir={(v) => elegir({ aniosExperiencia: v })} />}
+
+        {actual === "lidero" && (
+          <div className="space-y-4">
+            <Opciones opciones={SI_NO} valor={d.lideroEquipos} columnas onElegir={(v) => elegir({ lideroEquipos: v as SiNo, cantidadACargo: v === "Sí" ? d.cantidadACargo : "" }, {}, v === "No")} />
+            {d.lideroEquipos === "Sí" && <Chips titulo="¿Cuántas personas tuviste a cargo?" opciones={PERSONAS_A_CARGO} valor={d.cantidadACargo} onElegir={(v) => elegir({ cantidadACargo: v })} />}
+          </div>
+        )}
+
+        {actual === "supervision" && <Opciones opciones={SI_NO} valor={d.supervision} columnas onElegir={(v) => elegir({ supervision: v as SiNo })} />}
+
+        {actual === "modalidad" && <Opciones opciones={MODALIDADES} valor={d.modalidad} onElegir={(v) => elegir({ modalidad: v })} />}
+
+        {actual === "jornada" && <Opciones opciones={JORNADAS} valor={d.jornada} onElegir={(v) => elegir({ jornada: v })} />}
+
+        {actual === "perfil" && (
+          <div className="space-y-3">
+            <textarea value={d.perfil} onChange={(e) => set("perfil", e.target.value)} maxLength={PERFIL_MAX} rows={6} aria-label="Sobre vos" className={`${FIELD} resize-none`} />
+            <p className={`text-xs ${d.perfil.trim().length < PERFIL_MIN ? "text-slate-500" : "text-emerald-700"}`}>
+              {d.perfil.trim().length < PERFIL_MIN ? `Te faltan ${PERFIL_MIN - d.perfil.trim().length} caracteres.` : "¡Bien!"} ({d.perfil.trim().length}/{PERFIL_MAX})
+            </p>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-slate-500">Ideas para sumar con un toque</p>
+              <div className="flex flex-wrap gap-2">
+                {IDEAS_PERFIL.filter((idea) => !d.perfil.includes(idea)).map((idea) => (
+                  <button key={idea} type="button" onClick={() => set("perfil", `${d.perfil.trim()} ${idea}`.trim().slice(0, PERFIL_MAX))} className="rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-sm text-slate-700 hover:border-slate-300">
+                    + {idea}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {actual === "adjunto" && (
+          <div className="space-y-4">
+            <Opciones opciones={SI_NO} valor={r.adjunto} columnas onElegir={(v) => elegir({}, { adjunto: v as SiNo }, v === "No")} />
+            {r.adjunto === "Sí" && (
+              <div className="space-y-3">
+                {adjunto && (
+                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/80 p-3 text-sm ring-1 ring-slate-200">
+                    <span className="min-w-0 truncate">📄 <strong>{adjunto.nombre}</strong></span>
+                    <button type="button" onClick={quitarAdjunto} disabled={subiendo} className="shrink-0 text-xs font-semibold text-red-600">Quitar</button>
+                  </div>
+                )}
+                <label className={`glass-btn glass-btn-ghost flex cursor-pointer justify-center px-5 py-3 ${subiendo ? "pointer-events-none opacity-60" : ""}`}>
+                  📎 {subiendo ? "Subiendo…" : adjunto ? "Cambiar el archivo" : "Elegir el archivo"}
+                  <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={(e) => { void subirAdjunto(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                <p className="text-center text-xs text-slate-500">PDF, DOC o DOCX, hasta 5 MB.</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {actual === "revision" && <Revision d={d} r={r} adjunto={adjunto} foto={foto} editar={(paso) => { const destino = PANTALLAS.find((p) => p.paso === paso && (!p.visible || p.visible(d, r))); if (destino) { setEditando(paso); ir(destino.id); } }} />}
+
+        {error && <p role="alert" className="rounded-2xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+        <div className="flex items-center justify-between gap-3 pt-1">
+          {actual !== enCamino[0]?.id ? (
+            <button type="button" onClick={retroceder} className="px-2 py-3 text-sm font-semibold text-slate-500 hover:text-slate-700">← Atrás</button>
+          ) : <span />}
+          {actual === "revision" ? (
+            <button type="button" onClick={finalizar} disabled={busy} className="glass-btn px-6 py-3 disabled:opacity-60">{busy ? "Guardando…" : completo ? "Guardar cambios" : "Finalizar postulación"}</button>
           ) : (
-            <button type="button" onClick={finalizar} disabled={busy} className="glass-btn px-5 py-2.5 text-sm disabled:opacity-60">{busy ? "Guardando…" : completo ? "Guardar cambios" : "Finalizar postulación"}</button>
+            <button type="button" onClick={() => avanzar()} disabled={subiendo} className={`px-6 py-3 disabled:opacity-60 ${opcional && !respondida ? "glass-btn glass-btn-ghost" : "glass-btn"}`}>
+              {actual === "foto" ? (foto ? "Seguir con esta foto" : "Saltear") : opcional && !respondida ? "Saltear" : editando ? "Listo" : "Continuar"}
+            </button>
           )}
         </div>
-      </div>
-      <datalist id="cv-idiomas">{["Inglés", "Portugués", "Italiano", "Francés", "Alemán", "Guaraní", "Lengua de señas"].map((i) => <option key={i} value={i} />)}</datalist>
+      </section>
     </div>
   );
 }
 
-/** Un paso opcional sin nada cargado: el botón dice «Saltear» en vez de «Continuar». */
-function vacio(paso: PasoCv, d: DatosCv, adjunto: Adjunto) {
-  if (paso === "cursos") return d.cursos.length === 0;
-  if (paso === "idiomas") return d.idiomas.length === 0;
-  if (paso === "herramientas") return HERRAMIENTAS.every((h) => !d.herramientas[h]) && !d.software.trim();
-  if (paso === "disponibilidad") return !d.viajar && !d.licencia && !d.vehiculo;
-  if (paso === "adjunto") return !adjunto;
-  return false;
-}
-
 function Campo({ label, ayuda, opcional, children }: { label: string; ayuda?: string; opcional?: boolean; children: React.ReactNode }) {
   return (
-    <label className="block text-sm font-medium text-slate-800">
+    <label className="block text-sm font-semibold text-slate-700">
       {label}
       {opcional && <span className="font-normal text-slate-500"> (opcional)</span>}
       {children}
@@ -362,76 +508,139 @@ function Campo({ label, ayuda, opcional, children }: { label: string; ayuda?: st
   );
 }
 
-/** Botones de una sola opción, como los del alta: más fáciles de tocar en el celular que un select. */
-function Opciones({ legend, opciones, valor, onChange, opcional }: { legend: string; opciones: readonly string[]; valor: string; onChange: (valor: string) => void; opcional?: boolean }) {
+/** Opciones grandes, una abajo de la otra: se tocan con el pulgar y avanzan solas. */
+function Opciones({ opciones, valor, onElegir, columnas }: { opciones: readonly string[]; valor: string; onElegir: (v: string) => void; columnas?: boolean }) {
+  return (
+    <div className={`grid gap-2.5 ${columnas ? "grid-cols-2" : ""}`}>
+      {opciones.map((op) => {
+        const sel = valor === op;
+        return (
+          <button key={op} type="button" aria-pressed={sel} onClick={() => onElegir(op)}
+            className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-left text-base font-semibold transition-colors ${sel ? ACENTO_SEL : "border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300"}`}>
+            <span>{op}</span>
+            {sel && <span aria-hidden>✓</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Chips chicos para elegir una opción dentro de una pantalla con más cosas. */
+function Chips({ titulo, opciones, valor, onElegir, desmarcable }: { titulo: string; opciones: readonly string[]; valor: string; onElegir: (v: string) => void; desmarcable?: boolean }) {
   return (
     <fieldset>
-      <legend className="text-sm font-medium text-slate-800">{legend}{opcional && <span className="font-normal text-slate-500"> (opcional)</span>}</legend>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {opciones.map((op) => (
-          <button key={op} type="button" aria-pressed={valor === op} onClick={() => onChange(valor === op && opcional ? "" : op)} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${valor === op ? "border-blue-500 bg-blue-50 text-blue-800" : "border-slate-200 bg-white/70 text-slate-600"}`}>
-            {op}
-          </button>
-        ))}
+      <legend className="mb-1.5 text-sm font-semibold text-slate-700">{titulo}</legend>
+      <div className="flex flex-wrap gap-2">
+        {opciones.map((op) => {
+          const sel = valor === op;
+          return (
+            <button key={op} type="button" aria-pressed={sel} onClick={() => onElegir(sel && desmarcable ? "" : op)}
+              className={`rounded-full border-2 px-4 py-2 text-sm font-semibold transition-colors ${sel ? ACENTO_SEL : "border-slate-200 bg-white/80 text-slate-600 hover:border-slate-300"}`}>
+              {op}
+            </button>
+          );
+        })}
       </div>
     </fieldset>
   );
 }
 
-function Lista<T>({ titulo, ayuda, items, render, agregar, quitar, textoAgregar }: { titulo: string; ayuda: string; items: T[]; render: (item: T, i: number) => React.ReactNode; agregar: () => void; quitar: (i: number) => void; textoAgregar: string }) {
+/** Varias a la vez (categorías de licencia): se guardan separadas por coma. */
+function ChipsVarios({ titulo, opciones, valor, onCambiar }: { titulo: string; opciones: readonly string[]; valor: string; onCambiar: (v: string) => void }) {
+  const elegidas = valor.split(",").map((v) => v.trim()).filter(Boolean);
   return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-sm font-semibold text-slate-900">{titulo}</h2>
-        <p className="text-xs text-slate-500">{ayuda}</p>
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-semibold text-slate-700">{titulo} <span className="font-normal text-slate-500">(podés tocar varias)</span></legend>
+      <div className="flex flex-wrap gap-2">
+        {opciones.map((op) => {
+          const sel = elegidas.includes(op);
+          return (
+            <button key={op} type="button" aria-pressed={sel} onClick={() => onCambiar((sel ? elegidas.filter((e) => e !== op) : [...elegidas, op]).join(", "))}
+              className={`rounded-full border-2 px-4 py-2 text-sm font-semibold transition-colors ${sel ? ACENTO_SEL : "border-slate-200 bg-white/80 text-slate-600 hover:border-slate-300"}`}>
+              {op}
+            </button>
+          );
+        })}
       </div>
-      {items.map((item, i) => (
-        <div key={i} className="rounded-xl bg-white/60 p-3 ring-1 ring-slate-200">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{i + 1}</span>
-            <button type="button" onClick={() => quitar(i)} className="text-xs font-semibold text-red-600 hover:underline">Quitar</button>
-          </div>
-          {render(item, i)}
-        </div>
-      ))}
-      {items.length < MAX_ITEMS && <button type="button" onClick={agregar} className="glass-btn glass-btn-ghost px-4 py-2 text-sm">+ {textoAgregar}</button>}
-    </section>
+    </fieldset>
   );
 }
 
-function Revision({ d, adjunto, irA }: { d: DatosCv; adjunto: Adjunto; irA: (paso: number) => void }) {
+function Lista<T>({ items, render, agregar, quitar, textoAgregar }: { items: T[]; render: (item: T, i: number) => React.ReactNode; agregar: () => void; quitar: (i: number) => void; textoAgregar: string }) {
+  return (
+    <div className="space-y-3">
+      {items.map((item, i) => (
+        <div key={i} className="rounded-2xl bg-white/60 p-4 ring-1 ring-slate-200">
+          {items.length > 1 || i > 0 ? (
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold tracking-wide text-slate-400 uppercase">{i + 1}</span>
+              <button type="button" onClick={() => quitar(i)} className="text-xs font-semibold text-red-600">Quitar</button>
+            </div>
+          ) : (
+            <div className="mb-1 flex justify-end"><button type="button" onClick={() => quitar(i)} className="text-xs font-semibold text-red-600">Quitar</button></div>
+          )}
+          {render(item, i)}
+        </div>
+      ))}
+      {items.length < MAX_ITEMS && <button type="button" onClick={agregar} className="glass-btn glass-btn-ghost w-full px-4 py-3 text-sm">+ {textoAgregar}</button>}
+    </div>
+  );
+}
+
+/** Un trabajo: los campos del documento, con «¿Es tu trabajo actual?» y «¿Personas a cargo?» para tocar. */
+function Trabajo({ x, cambiar }: { x: Experiencia; cambiar: (cambio: Partial<Experiencia>) => void }) {
+  return (
+    <div className="space-y-3">
+      <Campo label="Empresa"><input value={x.empresa} onChange={(e) => cambiar({ empresa: e.target.value })} maxLength={120} className={FIELD} /></Campo>
+      <Campo label="Puesto ocupado"><input value={x.puesto} onChange={(e) => cambiar({ puesto: e.target.value })} maxLength={120} className={FIELD} /></Campo>
+      <Chips titulo="¿Es tu trabajo actual?" opciones={SI_NO} valor={x.actual ? "Sí" : x.desde || x.hasta ? "No" : ""} onElegir={(v) => cambiar({ actual: v === "Sí", hasta: v === "Sí" ? "" : x.hasta })} />
+      <div className="grid grid-cols-2 gap-3">
+        <Campo label="Ingreso"><input type="month" value={x.desde} onChange={(e) => cambiar({ desde: e.target.value })} placeholder="AAAA-MM" className={FIELD} /></Campo>
+        {!x.actual && <Campo label="Egreso"><input type="month" value={x.hasta} onChange={(e) => cambiar({ hasta: e.target.value })} placeholder="AAAA-MM" className={FIELD} /></Campo>}
+      </div>
+      <Campo label="Tus principales responsabilidades" opcional>
+        <textarea value={x.tareas} onChange={(e) => cambiar({ tareas: e.target.value })} maxLength={600} rows={3} className={`${FIELD} resize-none`} />
+      </Campo>
+      <Chips titulo="¿Tuviste personas a cargo?" opciones={SI_NO} valor={x.aCargo} onElegir={(v) => cambiar({ aCargo: v as SiNo, aCargoDetalle: v === "Sí" ? x.aCargoDetalle : "" })} />
+      {x.aCargo === "Sí" && <Campo label="Breve descripción" opcional><input value={x.aCargoDetalle} onChange={(e) => cambiar({ aCargoDetalle: e.target.value })} maxLength={300} placeholder="Ej: un equipo de 4 técnicos" className={FIELD} /></Campo>}
+    </div>
+  );
+}
+
+function Revision({ d, r, adjunto, foto, editar }: { d: DatosCv; r: Respuestas; adjunto: Adjunto; foto: string | null; editar: (paso: PasoCv) => void }) {
   const anios = edad(d.nacimiento);
   const herramientas = herramientasLegibles(d);
-  const secciones: { paso: PasoCv; resumen: string }[] = [
-    { paso: "personales", resumen: [nombreCompleto(d), anios != null ? `${anios} años` : "", d.telefono, d.localidad].filter(Boolean).join(" · ") },
-    { paso: "formacion", resumen: [d.nivelEducativo, ...d.estudios.map((e) => `${e.titulo} (${e.estado.toLowerCase()})`)].filter(Boolean).join(" · ") },
-    { paso: "cursos", resumen: d.cursos.map((c) => c.nombre).join(" · ") || "Sin cursos" },
-    { paso: "herramientas", resumen: [...herramientas, d.software.trim()].filter(Boolean).join(" · ") || "Sin cargar" },
-    { paso: "idiomas", resumen: d.idiomas.map((i) => `${i.idioma} ${i.nivel.toLowerCase()}`).join(" · ") || "Sin otros idiomas" },
-    { paso: "disponibilidad", resumen: [d.viajar && `Viajar: ${d.viajar}`, d.licencia && `Licencia: ${d.licencia}${d.licencia === "Sí" ? ` (${d.licenciaCategoria})` : ""}`, d.vehiculo && `Vehículo: ${d.vehiculo}`].filter(Boolean).join(" · ") || "Sin cargar" },
-    { paso: "experiencia", resumen: d.tieneExperiencia === "Sí" ? d.experiencias.map((x) => `${x.puesto} · ${x.empresa} (${periodoExperiencia(x)})`).join(" · ") : d.tieneExperiencia === "No" ? "Sin experiencia previa" : "" },
-    { paso: "modalidad", resumen: [d.modalidad, d.jornada && `jornada ${d.jornada.toLowerCase()}`].filter(Boolean).join(" · ") },
-    { paso: "perfil", resumen: d.perfil.trim().slice(0, 140) + (d.perfil.trim().length > 140 ? "…" : "") },
-    { paso: "adjunto", resumen: adjunto ? adjunto.nombre : "Sin CV propio (no hace falta)" },
-  ];
+  const resumen: Record<Exclude<PasoCv, "revision">, string> = {
+    foto: foto ? "Con tu foto de perfil" : "Sin foto (va con tus iniciales)",
+    personales: [nombreCompleto(d), anios != null ? `${anios} años` : "", d.telefono, d.localidad].filter(Boolean).join(" · "),
+    formacion: [d.nivelEducativo, ...d.estudios.map((e) => `${e.titulo} (${e.estado.toLowerCase()})`)].filter(Boolean).join(" · "),
+    cursos: d.cursos.map((c) => c.nombre).join(" · ") || (r.cursos === "No" ? "Sin cursos" : "Sin cargar"),
+    herramientas: [...herramientas, d.software.trim()].filter(Boolean).join(" · ") || "Sin cargar",
+    idiomas: d.idiomas.map((i) => `${i.idioma.trim()} ${i.nivel.toLowerCase()}`).join(" · ") || (r.idiomas === "No" ? "Solo español" : "Sin cargar"),
+    disponibilidad: [d.viajar && `Viajar: ${d.viajar}`, d.licencia && `Licencia: ${d.licencia}${d.licencia === "Sí" && d.licenciaCategoria ? ` (${d.licenciaCategoria})` : ""}`, d.vehiculo && `Vehículo: ${d.vehiculo}`].filter(Boolean).join(" · ") || "Sin cargar",
+    situacion: d.trabajaActualmente ? (d.trabajaActualmente === "Sí" ? "Trabajando actualmente" : "Sin trabajo actualmente") : "",
+    experiencia: [d.tieneExperiencia === "Sí" ? d.experiencias.map((x) => `${x.puesto} · ${x.empresa}${periodoExperiencia(x) ? ` (${periodoExperiencia(x)})` : ""}`).join(" · ") : d.tieneExperiencia === "No" ? "Sin experiencia previa" : "", d.aniosExperiencia].filter(Boolean).join(" · "),
+    modalidad: [d.modalidad, d.jornada.toLowerCase()].filter(Boolean).join(" · "),
+    perfil: d.perfil.trim().slice(0, 120) + (d.perfil.trim().length > 120 ? "…" : ""),
+    adjunto: adjunto ? adjunto.nombre : "Sin archivo (no hace falta)",
+  };
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-bold text-slate-900">Revisá antes de terminar</h2>
-      <ul className="space-y-2">
-        {secciones.map((s) => {
-          const indice = PASOS_CV.findIndex((p) => p.id === s.paso);
-          const problema = validarPaso(s.paso, d);
-          return (
-            <li key={s.paso} className="flex items-start justify-between gap-3 rounded-xl bg-white/70 p-3 text-sm ring-1 ring-slate-200">
-              <div className="min-w-0">
-                <p className="font-semibold text-slate-900">{problema ? "⚠️" : "✅"} {PASOS_CV[indice].titulo}</p>
-                <p className={`mt-0.5 break-words ${problema ? "text-red-700" : "text-slate-600"}`}>{problema ?? (s.resumen || "—")}</p>
-              </div>
-              <button type="button" onClick={() => irA(indice + 1)} className="shrink-0 text-xs font-semibold text-blue-700 hover:underline">Editar</button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <ul className="space-y-2">
+      {PASOS_CV.filter((p) => p.id !== "revision").map((p) => {
+        const problema = validarPaso(p.id, d);
+        return (
+          <li key={p.id}>
+            <button type="button" onClick={() => editar(p.id)} className="flex w-full items-start justify-between gap-3 rounded-2xl bg-white/70 p-3 text-left text-sm ring-1 ring-slate-200 hover:ring-slate-300">
+              <span className="min-w-0">
+                <span className="block font-semibold text-slate-900">{problema ? "⚠️" : "✅"} {p.titulo}</span>
+                <span className={`mt-0.5 block break-words ${problema ? "text-red-700" : "text-slate-600"}`}>{problema ?? (resumen[p.id as Exclude<PasoCv, "revision">] || "—")}</span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold text-[var(--accent-dark)]">Editar</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

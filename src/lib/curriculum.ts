@@ -3,23 +3,28 @@
  * reglas. Sin base de datos ni Node: lo usan el formulario (cliente), la API y
  * el PDF, así que la misma regla valida en los tres lados.
  *
- * Los pasos salen del documento «armado de cv» del cliente. Los marcados como
- * obligatorios ahí (datos personales, formación, experiencia, modalidad y el
- * perfil) son los únicos que frenan el «Continuar»; el resto se puede dejar
- * vacío. La foto y la situación laboral van dentro de otros pasos para no
- * tener pantallas de una sola pregunta.
+ * Los 13 pasos son los del documento «armado de cv» del cliente, en su orden.
+ * Los marcados como obligatorios ahí (datos personales, formación, situación
+ * laboral, experiencia, modalidad y perfil) son los únicos que frenan; el
+ * resto se puede saltear. Casi todo es una opción para tocar: el formulario
+ * muestra una pregunta por pantalla y avanza solo al elegir.
  */
 
 export const NIVELES_EDUCATIVOS = ["Primario", "Secundario", "Terciario", "Universitario", "Posgrado"] as const;
 export const ESTADOS_ESTUDIO = ["Completo", "En curso", "Incompleto"] as const;
 export const HERRAMIENTAS = ["Excel", "Word", "PowerPoint", "Outlook"] as const;
-export const NIVELES_HERRAMIENTA = ["No uso", "Básico", "Intermedio", "Avanzado"] as const;
+/** Sin elegir = no la usa (el documento pide marcar solo las que se usan). */
+export const NIVELES_HERRAMIENTA = ["Básico", "Intermedio", "Avanzado"] as const;
 export const NIVELES_IDIOMA = ["Básico", "Intermedio", "Avanzado", "Nativo"] as const;
 export const SEXOS = ["Masculino", "Femenino", "Otro", "Prefiero no decirlo"] as const;
 export const VIAJAR = ["Sí", "No", "Ocasionalmente"] as const;
 export const MODALIDADES = ["Presencial", "Remoto", "Híbrido", "Indistinto"] as const;
-export const JORNADAS = ["Completa", "Media", "Ambas"] as const;
+export const JORNADAS = ["Jornada completa", "Media jornada", "Ambos"] as const;
 export const SI_NO = ["Sí", "No"] as const;
+export const ANIOS_EXPERIENCIA = ["Menos de 1 año", "1 a 3 años", "3 a 5 años", "5 a 10 años", "Más de 10 años"] as const;
+export const PERSONAS_A_CARGO = ["1 a 5", "6 a 10", "11 a 20", "Más de 20"] as const;
+export const CATEGORIAS_LICENCIA = ["A (moto)", "B1", "B2", "C", "D", "E"] as const;
+export const IDIOMAS_COMUNES = ["Inglés", "Portugués", "Italiano", "Francés", "Alemán", "Guaraní"] as const;
 
 export type Herramienta = (typeof HERRAMIENTAS)[number];
 export type SiNo = "" | (typeof SI_NO)[number];
@@ -27,7 +32,11 @@ export type SiNo = "" | (typeof SI_NO)[number];
 export type Estudio = { titulo: string; institucion: string; inicio: string; estado: string };
 export type Curso = { nombre: string; institucion: string; anio: string };
 export type Idioma = { idioma: string; nivel: string };
-export type Experiencia = { empresa: string; puesto: string; desde: string; hasta: string; actual: boolean; tareas: string };
+export type Experiencia = {
+  empresa: string; puesto: string; desde: string; hasta: string; actual: boolean; tareas: string;
+  /** «¿Tuviste personas a cargo?» de ese trabajo, con su breve descripción. */
+  aCargo: SiNo; aCargoDetalle: string;
+};
 
 export type DatosCv = {
   nombre: string;
@@ -56,8 +65,6 @@ export type DatosCv = {
   trabajaActualmente: SiNo;
   tieneExperiencia: SiNo;
   experiencias: Experiencia[];
-  personasACargo: SiNo;
-  personasACargoDetalle: string;
 
   /** Preguntas filtro que recomienda el cliente al final del documento. */
   aniosExperiencia: string;
@@ -71,17 +78,19 @@ export type DatosCv = {
 };
 
 export const PASOS_CV = [
+  { id: "foto", titulo: "Foto", obligatorio: false },
   { id: "personales", titulo: "Datos personales", obligatorio: true },
   { id: "formacion", titulo: "Formación académica", obligatorio: true },
   { id: "cursos", titulo: "Cursos y capacitaciones", obligatorio: false },
   { id: "herramientas", titulo: "Herramientas informáticas", obligatorio: false },
   { id: "idiomas", titulo: "Idiomas", obligatorio: false },
   { id: "disponibilidad", titulo: "Disponibilidad", obligatorio: false },
+  { id: "situacion", titulo: "Situación laboral actual", obligatorio: true },
   { id: "experiencia", titulo: "Experiencia laboral", obligatorio: true },
   { id: "modalidad", titulo: "Modalidad de trabajo", obligatorio: true },
   { id: "perfil", titulo: "Perfil profesional", obligatorio: true },
-  { id: "adjunto", titulo: "CV adjunto", obligatorio: false },
-  { id: "revision", titulo: "Revisión", obligatorio: true },
+  { id: "adjunto", titulo: "Adjuntar CV", obligatorio: false },
+  { id: "revision", titulo: "Confirmación", obligatorio: true },
 ] as const;
 
 export type PasoCv = (typeof PASOS_CV)[number]["id"];
@@ -96,7 +105,7 @@ export function cvVacio(): DatosCv {
     nivelEducativo: "", estudios: [], cursos: [],
     herramientas: { Excel: "", Word: "", PowerPoint: "", Outlook: "" }, software: "", idiomas: [],
     viajar: "", licencia: "", licenciaCategoria: "", vehiculo: "",
-    trabajaActualmente: "", tieneExperiencia: "", experiencias: [], personasACargo: "", personasACargoDetalle: "",
+    trabajaActualmente: "", tieneExperiencia: "", experiencias: [],
     aniosExperiencia: "", lideroEquipos: "", cantidadACargo: "", supervision: "",
     modalidad: "", jornada: "", perfil: "",
   };
@@ -105,7 +114,7 @@ export function cvVacio(): DatosCv {
 export const estudioVacio = (): Estudio => ({ titulo: "", institucion: "", inicio: "", estado: "" });
 export const cursoVacio = (): Curso => ({ nombre: "", institucion: "", anio: "" });
 export const idiomaVacio = (): Idioma => ({ idioma: "", nivel: "" });
-export const experienciaVacia = (): Experiencia => ({ empresa: "", puesto: "", desde: "", hasta: "", actual: false, tareas: "" });
+export const experienciaVacia = (): Experiencia => ({ empresa: "", puesto: "", desde: "", hasta: "", actual: false, tareas: "", aCargo: "", aCargoDetalle: "" });
 
 // ---------------------------------------------------------------------------
 // Saneado: lo que llega del navegador (o de una fila vieja) se recorta y lo
@@ -143,6 +152,33 @@ function mes(valor: unknown) {
   return MES.test(limpio) ? limpio : "";
 }
 
+/** Los textos de jornada de la primera versión del formulario. */
+const JORNADA_VIEJA: Record<string, string> = { Completa: "Jornada completa", Media: "Media jornada", Ambas: "Ambos" };
+
+/** Años en número (perfil de Ofrezco o un CV viejo) al rango que se elige en pantalla. */
+export function rangoDeAnios(anios: number): (typeof ANIOS_EXPERIENCIA)[number] {
+  if (anios < 1) return "Menos de 1 año";
+  if (anios < 3) return "1 a 3 años";
+  if (anios < 5) return "3 a 5 años";
+  if (anios <= 10) return "5 a 10 años";
+  return "Más de 10 años";
+}
+
+function rangoDePersonas(cantidad: number): (typeof PERSONAS_A_CARGO)[number] {
+  if (cantidad <= 5) return "1 a 5";
+  if (cantidad <= 10) return "6 a 10";
+  if (cantidad <= 20) return "11 a 20";
+  return "Más de 20";
+}
+
+/** Una opción de la lista, o un número suelto de un CV viejo pasado a su rango. */
+function opcionORango<T extends readonly string[]>(valor: unknown, opciones: T, rango: (n: number) => T[number]): T[number] | "" {
+  const elegida = opcion(valor, opciones);
+  if (elegida) return elegida;
+  const numero = typeof valor === "string" && /^\d{1,4}$/.test(valor) ? Number(valor) : NaN;
+  return Number.isFinite(numero) ? rango(numero) : "";
+}
+
 export function normalizarCv(raw: unknown): DatosCv {
   const base = cvVacio();
   if (!raw || typeof raw !== "object") return base;
@@ -170,15 +206,13 @@ export function normalizarCv(raw: unknown): DatosCv {
     vehiculo: siNo(r.vehiculo),
     trabajaActualmente: siNo(r.trabajaActualmente),
     tieneExperiencia: siNo(r.tieneExperiencia),
-    experiencias: lista(r.experiencias, (x) => ({ empresa: texto(x.empresa, 120), puesto: texto(x.puesto, 120), desde: mes(x.desde), hasta: x.actual === true ? "" : mes(x.hasta), actual: x.actual === true, tareas: texto(x.tareas, 600) })),
-    personasACargo: siNo(r.personasACargo),
-    personasACargoDetalle: texto(r.personasACargoDetalle, 300),
-    aniosExperiencia: texto(r.aniosExperiencia, 2).replace(/\D/g, ""),
+    experiencias: lista(r.experiencias, (x) => ({ empresa: texto(x.empresa, 120), puesto: texto(x.puesto, 120), desde: mes(x.desde), hasta: x.actual === true ? "" : mes(x.hasta), actual: x.actual === true, tareas: texto(x.tareas, 600), aCargo: siNo(x.aCargo), aCargoDetalle: siNo(x.aCargo) === "Sí" ? texto(x.aCargoDetalle, 300) : "" })),
+    aniosExperiencia: opcionORango(r.aniosExperiencia, ANIOS_EXPERIENCIA, rangoDeAnios),
     lideroEquipos: siNo(r.lideroEquipos),
-    cantidadACargo: texto(r.cantidadACargo, 4).replace(/\D/g, ""),
+    cantidadACargo: opcionORango(r.cantidadACargo, PERSONAS_A_CARGO, rangoDePersonas),
     supervision: siNo(r.supervision),
     modalidad: opcion(r.modalidad, MODALIDADES),
-    jornada: opcion(r.jornada, JORNADAS),
+    jornada: opcion(r.jornada, JORNADAS) || opcion(JORNADA_VIEJA[String(r.jornada)], JORNADAS),
     perfil: texto(r.perfil, PERFIL_MAX),
   };
 }
@@ -236,15 +270,17 @@ export function validarPaso(paso: PasoCv, d: DatosCv, hoy = new Date()): string 
     case "disponibilidad":
       if (d.licencia === "Sí" && !lleno(d.licenciaCategoria)) return "Contanos la categoría de tu licencia de conducir.";
       return null;
-    case "experiencia": {
+    case "situacion":
       if (!d.trabajaActualmente) return "Contanos si estás trabajando actualmente.";
+      return null;
+    case "experiencia": {
       if (!d.tieneExperiencia) return "Contanos si tenés experiencia laboral previa.";
-      if (d.tieneExperiencia === "Sí") {
-        if (d.experiencias.length === 0) return "Agregá al menos una experiencia laboral.";
-        const incompleta = d.experiencias.findIndex((x) => !lleno(x.empresa) || !lleno(x.puesto) || !x.desde || (!x.actual && !x.hasta) || (!x.actual && x.hasta < x.desde));
-        if (incompleta >= 0) return `Completá la experiencia ${incompleta + 1}: empresa, puesto y fechas de ingreso y egreso (o tildá que es tu trabajo actual).`;
-      }
-      if (d.personasACargo === "Sí" && !lleno(d.personasACargoDetalle)) return "Contanos brevemente a cuántas personas tuviste a cargo y en qué puesto.";
+      const trabajos = validarExperiencias(d);
+      if (trabajos) return trabajos;
+      if (!d.aniosExperiencia) return "Elegí cuántos años de experiencia tenés en tu profesión.";
+      if (!d.lideroEquipos) return "Contanos si lideraste equipos de trabajo.";
+      if (d.lideroEquipos === "Sí" && !d.cantidadACargo) return "Elegí cuántas personas tuviste a cargo.";
+      if (!d.supervision) return "Contanos si tenés experiencia en supervisión o gerencia.";
       return null;
     }
     case "modalidad":
@@ -259,6 +295,15 @@ export function validarPaso(paso: PasoCv, d: DatosCv, hoy = new Date()): string 
     default:
       return null;
   }
+}
+
+/** La lista de trabajos, cuando dijo que tiene experiencia. */
+export function validarExperiencias(d: DatosCv): string | null {
+  if (d.tieneExperiencia !== "Sí") return null;
+  if (d.experiencias.length === 0) return "Agregá al menos un trabajo.";
+  const i = d.experiencias.findIndex((x) => !lleno(x.empresa) || !lleno(x.puesto) || !x.desde || (!x.actual && !x.hasta) || (!x.actual && x.hasta < x.desde));
+  if (i >= 0) return `Completá el trabajo ${i + 1}: empresa, puesto y fecha de ingreso${d.experiencias[i].actual ? "" : " y de egreso"}.`;
+  return null;
 }
 
 /** El primer paso con algo por corregir, o null si el CV está completo. */
@@ -294,5 +339,5 @@ export function periodoExperiencia(x: Experiencia) {
 
 /** "Excel avanzado · Word intermedio": solo las que usa. */
 export function herramientasLegibles(d: DatosCv) {
-  return HERRAMIENTAS.filter((h) => d.herramientas[h] && d.herramientas[h] !== "No uso").map((h) => `${h} ${d.herramientas[h].toLowerCase()}`);
+  return HERRAMIENTAS.filter((h) => d.herramientas[h]).map((h) => `${h} ${d.herramientas[h].toLowerCase()}`);
 }

@@ -16,10 +16,13 @@ export async function MiCvPagina({ lado }: { lado: "cliente" | "pro" }) {
   return (
     <CvForm
       inicial={cv.datos}
+      cargados={cv.cargados}
+      nuevo={cv.nuevo}
       completo={cv.completo}
       adjuntoInicial={cv.adjunto}
       avatarUrl={user.avatarUrl}
       nombreCuenta={user.name}
+      esPro={Boolean(user.professionalId && user.professionalStatus === "approved")}
       volverA={lado === "pro" ? "/pro/mi-perfil" : "/mi-perfil"}
     />
   );

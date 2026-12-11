@@ -193,6 +193,7 @@ async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
       const periodo = periodoExperiencia(x);
       if (periodo) hoja.texto(periodo, { tamano: 9, color: GRIS });
       if (x.tareas.trim()) hoja.texto(x.tareas.trim(), { tamano: 9.5 });
+      if (x.aCargo === "Sí") hoja.texto(`Personas a cargo${x.aCargoDetalle.trim() ? `: ${x.aCargoDetalle.trim()}` : ": sí"}`, { tamano: 9.5, color: GRIS });
     }
     hoja.aire(3);
   } else {
@@ -200,8 +201,7 @@ async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
   }
   hoja.dato("Trabaja actualmente", d.trabajaActualmente);
   hoja.dato("Años de experiencia en su profesión", d.aniosExperiencia);
-  hoja.dato("Tuvo personas a cargo", d.personasACargo === "Sí" ? `Sí. ${d.personasACargoDetalle.trim()}` : d.personasACargo);
-  hoja.dato("Lideró equipos de trabajo", d.lideroEquipos === "Sí" && d.cantidadACargo ? `Sí, hasta ${d.cantidadACargo} personas` : d.lideroEquipos);
+  hoja.dato("Lideró equipos de trabajo", d.lideroEquipos === "Sí" && d.cantidadACargo ? `Sí, ${d.cantidadACargo} personas a cargo` : d.lideroEquipos);
   hoja.dato("Experiencia en supervisión o gerencia", d.supervision);
 
   if (cv.servired) {
