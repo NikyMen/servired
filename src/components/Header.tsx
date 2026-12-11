@@ -21,7 +21,8 @@ type NavItem = {
 const clientNav: NavItem[] = [
   { href: "/mapa", label: "Mapa" },
   { href: "/solicitudes", label: "Solicitudes" },
-  { href: "/contrataciones", label: "Propuestas" },
+  // «Propuestas» pasó al menú de la foto de perfil (UserMenu).
+  { href: "/mi-cv", label: "Crear mi CV" },
 ];
 
 const proNav: NavItem[] = [

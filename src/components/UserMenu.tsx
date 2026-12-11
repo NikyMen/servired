@@ -68,12 +68,14 @@ export function UserMenu({ user, mode }: { user: SessionUser | null; mode: Mode 
             {isPro ? "Cuenta profesional" : "Cuenta cliente"}
           </p>
 
+          {/* Todos los renglones con el mismo peso: «Crear solicitud» se distingue
+              solo por el color del lado, sin fondo lleno que tape a los demás. */}
           <div className="pb-1">
             <Link
               href="/publicar-solicitud"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className={`mx-2 mt-1 block rounded-xl px-3 py-2 text-sm font-bold text-white shadow-sm transition-colors ${isPro ? "bg-pro hover:bg-pro-dark" : "bg-cliente hover:bg-cliente-dark"}`}
+              className={`block px-3 py-2 text-sm font-semibold transition-colors hover:bg-slate-100 ${isPro ? "text-pro-dark" : "text-cliente-dark"}`}
             >
               + Crear solicitud
             </Link>
@@ -85,6 +87,16 @@ export function UserMenu({ user, mode }: { user: SessionUser | null; mode: Mode 
             >
               Mi perfil
             </Link>
+            {!isPro && (
+              <Link
+                href="/contrataciones"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="block px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-100"
+              >
+                Propuestas
+              </Link>
+            )}
             {isPro && user.professionalId && (
               <Link
                 href={`/profesionales/${user.professionalId}`}
@@ -113,11 +125,12 @@ export function UserMenu({ user, mode }: { user: SessionUser | null; mode: Mode 
             </Link>
           </div>
 
-          <form action={logoutAction} className="border-t border-slate-100 p-2">
+          {/* Salir es un renglón más: el rojo aparece recién al pasar por encima. */}
+          <form action={logoutAction} className="border-t border-slate-100 py-1">
             <button
               type="submit"
               role="menuitem"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-red-700"
+              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
             >
               <LogOutIcon width={16} height={16} />
               Cerrar sesión

@@ -27,7 +27,8 @@ const clientItems: Item[] = [
   { href: "/", label: "Buscar", icon: SearchIcon, exact: true },
   { href: "/mapa", label: "Mapa", icon: MapPinIcon },
   { href: "/solicitudes", label: "Solicitudes", icon: ClipboardIcon },
-  { href: "/contrataciones", label: "Propuestas", icon: BriefcaseIcon },
+  // El maletín es el de empleo: «Propuestas» pasó al menú de la foto de perfil.
+  { href: "/mi-cv", label: "Crear mi CV", icon: BriefcaseIcon },
   { href: "/mensajes", label: "Mensajes", icon: ChatIcon, noLeidos: true },
 ];
 
