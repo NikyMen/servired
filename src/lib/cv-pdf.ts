@@ -237,8 +237,9 @@ async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
   }
 
   hoja.seccion("Disponibilidad y búsqueda");
-  hoja.dato("Modalidad buscada", d.modalidad);
-  hoja.dato("Jornada", d.jornada);
+  // Con las opciones en la etiqueta, así se entiende a qué se refiere cada una.
+  hoja.dato("Modalidad – Presencial/Remoto", d.modalidad);
+  hoja.dato("Jornada – Tiempo completo/Parcial", d.jornada);
   hoja.dato("Disponibilidad para viajar", d.viajar);
   hoja.dato("Licencia de conducir", d.licencia === "Sí" ? `Sí, categoría ${d.licenciaCategoria.trim()}` : d.licencia);
   hoja.dato("Vehículo propio", d.vehiculo);

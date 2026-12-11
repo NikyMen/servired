@@ -3,7 +3,7 @@ import { getSessionUser, pendienteDeAlta } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { removeKycDocument, saveCvFile } from "@/lib/kyc";
 
-/** POST /api/cv/adjunto: sube (o reemplaza) el CV propio en PDF, DOC o DOCX. */
+/** POST /api/cv/adjunto: sube (o reemplaza) el CV propio en PDF. */
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Entrá para armar tu CV." }, { status: 401 });

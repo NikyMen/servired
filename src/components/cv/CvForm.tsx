@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import {
   ANIOS_EXPERIENCIA, CATEGORIAS_LICENCIA, ESTADOS_ESTUDIO, HERRAMIENTAS, IDIOMAS_COMUNES, JORNADAS, MAX_ITEMS, MODALIDADES,
@@ -63,7 +63,7 @@ const PANTALLAS: Pantalla[] = [
   { id: "modalidad", paso: "modalidad", pregunta: "¿Qué modalidad de trabajo buscás?", campos: ["modalidad"], valida: (d) => (d.modalidad ? null : "Tocá una opción.") },
   { id: "jornada", paso: "modalidad", pregunta: "¿Qué tipo de jornada buscás?", campos: ["jornada"], valida: (d) => validarPaso("modalidad", d) },
   { id: "perfil", paso: "perfil", pregunta: "Contanos brevemente sobre vos", ayuda: "Resumí tu experiencia, fortalezas, conocimientos y objetivos profesionales.", campos: ["perfil"], valida: (d) => validarPaso("perfil", d) },
-  { id: "adjunto", paso: "adjunto", pregunta: "¿Querés sumar tu propio CV?", ayuda: "No hace falta: con tus respuestas ya armamos tu CV en PDF. Si tenés uno hecho en PDF o Word, lo podés subir acá.", vacia: (_d, r) => r.adjunto !== "Sí" },
+  { id: "adjunto", paso: "adjunto", pregunta: "¿Querés sumar tu propio CV?", ayuda: "Opcional · formato PDF", vacia: (_d, r) => r.adjunto !== "Sí" },
   { id: "revision", paso: "revision", pregunta: "Revisá antes de terminar" },
 ];
 
@@ -87,6 +87,8 @@ export function CvForm({
   cargados,
   nuevo,
   completo,
+  pantallaGuardada,
+  actualizado,
   adjuntoInicial,
   avatarUrl,
   nombreCuenta,
@@ -97,6 +99,10 @@ export function CvForm({
   cargados: (keyof DatosCv)[];
   nuevo: boolean;
   completo: boolean;
+  /** Dónde quedó el borrador la última vez. */
+  pantallaGuardada: string | null;
+  /** Cuándo se guardó por última vez (null: todavía no hay borrador). */
+  actualizado: string | null;
   adjuntoInicial: Adjunto;
   avatarUrl: string | null;
   nombreCuenta: string;
@@ -104,10 +110,14 @@ export function CvForm({
   esPro: boolean;
   volverA: string;
 }) {
+  // Las de Sí/No que no son un dato del CV: si ya pasó por la pregunta y la
+  // lista quedó vacía, contestó que no.
+  const indiceGuardada = PANTALLAS.findIndex((p) => p.id === pantallaGuardada);
+  const yaPaso = (id: string) => completo || indiceGuardada > PANTALLAS.findIndex((p) => p.id === id);
   const respuestasIniciales: Respuestas = {
-    cursos: inicial.cursos.length ? "Sí" : completo ? "No" : "",
-    idiomas: inicial.idiomas.length ? "Sí" : completo ? "No" : "",
-    adjunto: adjuntoInicial ? "Sí" : completo ? "No" : "",
+    cursos: inicial.cursos.length || pantallaGuardada === "cursos" ? "Sí" : yaPaso("cursosPregunta") ? "No" : "",
+    idiomas: inicial.idiomas.length || pantallaGuardada === "idiomas" ? "Sí" : yaPaso("idiomasPregunta") ? "No" : "",
+    adjunto: adjuntoInicial ? "Sí" : yaPaso("adjunto") ? "No" : "",
   };
 
   // Lo que ya vino de la cuenta y está bien no se vuelve a preguntar.
@@ -129,6 +139,9 @@ export function CvForm({
   const [actual, setActual] = useState<string>(() => {
     if (completo) return "revision";
     if (!nuevo) {
+      // Retoma en la pantalla donde salió, si todavía corresponde mostrarla.
+      const guardada = PANTALLAS.find((p) => p.id === pantallaGuardada);
+      if (guardada && (!guardada.visible || guardada.visible(inicial, respuestasIniciales))) return guardada.id;
       const falta = primerPasoIncompleto(inicial);
       return falta ? PANTALLAS.find((p) => p.paso === falta.paso)?.id ?? "foto" : "revision";
     }
@@ -143,6 +156,65 @@ export function CvForm({
   const [adjunto, setAdjunto] = useState<Adjunto>(adjuntoInicial);
   const [subiendo, setSubiendo] = useState(false);
   const arriba = useRef<HTMLDivElement>(null);
+  const inicio = useRef(actual).current;
+
+  // El borrador se guarda solo: un ratito después de cada cambio y al salir
+  // (cerrar, cambiar de app o irse con un link), con la pantalla donde está.
+  // Un CV ya terminado no: sus cambios van con «Guardar cambios», que valida.
+  const borrador = useRef(JSON.stringify({ datos: inicial, pantalla: actual }));
+  const guardado = useRef(borrador.current);
+  const verificado = useRef(false);
+  const cerrado = useRef(completo);
+
+  function guardarBorrador(salida = false) {
+    const cuerpo = borrador.current;
+    if (cerrado.current || !verificado.current || cuerpo === guardado.current) return;
+    guardado.current = cuerpo;
+    const fallo = () => { if (guardado.current === cuerpo) guardado.current = ""; };
+    void fetch("/api/cv", { method: "PUT", headers: { "Content-Type": "application/json" }, body: cuerpo, keepalive: salida })
+      .then((res) => { if (!res.ok) fallo(); })
+      .catch(fallo);
+  }
+
+  useEffect(() => {
+    borrador.current = JSON.stringify({ datos: d, pantalla: editando ? "revision" : actual });
+    const espera = window.setTimeout(() => guardarBorrador(), 600);
+    return () => window.clearTimeout(espera);
+    // guardarBorrador solo lee refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, actual, editando]);
+
+  useEffect(() => {
+    let vivo = true;
+    // Volver atrás en el celular puede mostrar la copia de la página que
+    // quedó en memoria, con un borrador viejo: si en el servidor hay uno más
+    // nuevo, recarga (una sola vez) en vez de pisarlo.
+    fetch("/api/cv", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ actualizado?: string | null }>) : null))
+      .then((data) => {
+        if (!vivo) return;
+        const recargo = Number(sessionStorage.getItem("cv-recarga") ?? 0);
+        if (data && (data.actualizado ?? null) !== actualizado && Date.now() - recargo > 10_000) {
+          sessionStorage.setItem("cv-recarga", String(Date.now()));
+          return window.location.reload();
+        }
+        verificado.current = true;
+        guardarBorrador();
+      })
+      .catch(() => { if (vivo) verificado.current = true; });
+    const alOcultar = () => { if (document.visibilityState === "hidden") guardarBorrador(true); };
+    const alSalir = () => guardarBorrador(true);
+    document.addEventListener("visibilitychange", alOcultar);
+    window.addEventListener("pagehide", alSalir);
+    return () => {
+      vivo = false;
+      document.removeEventListener("visibilitychange", alOcultar);
+      window.removeEventListener("pagehide", alSalir);
+      guardarBorrador(true);
+    };
+    // Una sola vez, al abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pantalla = PANTALLAS.find((p) => p.id === actual) ?? PANTALLAS[0];
   const visibles = (dd: DatosCv, rr: Respuestas) => PANTALLAS.filter((p) => !p.visible || p.visible(dd, rr));
@@ -150,6 +222,7 @@ export function CvForm({
   const avance = Math.max(1, enCamino.findIndex((p) => p.id === actual) + 1);
   const indicePaso = pasoDe(pantalla.paso);
   const yaCargado = nuevo && saltadas.size > 0 && enCamino[0]?.id === actual;
+  const retomado = !nuevo && !completo && Boolean(pantallaGuardada) && inicio === pantallaGuardada && actual === inicio;
 
   function ir(id: string) {
     setError(null);
@@ -157,15 +230,10 @@ export function CvForm({
     arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function guardarBorrador(datos: DatosCv) {
-    void fetch("/api/cv", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ datos }) }).catch(() => null);
-  }
-
   /** Valida la pantalla y pasa a la próxima que haga falta contestar. */
   function avanzar(dd: DatosCv = d, rr: Respuestas = r) {
     const problema = pantalla.valida?.(dd, rr);
     if (problema) return setError(problema);
-    guardarBorrador(dd);
     const lista = visibles(dd, rr);
     let i = lista.findIndex((p) => p.id === actual) + 1;
     while (i < lista.length - 1 && !editando && saltadas.has(lista[i].id)) i++;
@@ -259,6 +327,7 @@ export function CvForm({
       if (destino) { setEditando(destino.paso); setActual(destino.id); }
       return setError(data?.error ?? "No pudimos guardar tu CV. Probá de nuevo.");
     }
+    cerrado.current = true;
     setListo(true);
     arriba.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     // El PDF se baja solo: es el premio de haber terminado. La tarjeta de la
@@ -314,6 +383,12 @@ export function CvForm({
       <div className="h-2 overflow-hidden rounded-full bg-white/60" role="progressbar" aria-valuemin={1} aria-valuemax={enCamino.length} aria-valuenow={avance} aria-label="Avance del CV">
         <div className="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style={{ width: `${(avance / enCamino.length) * 100}%` }} />
       </div>
+
+      {retomado && (
+        <p className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">
+          💾 Seguís donde lo dejaste. Lo que vas respondiendo se guarda solo.
+        </p>
+      )}
 
       {yaCargado && (
         <p className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -489,9 +564,9 @@ export function CvForm({
                 )}
                 <label className={`glass-btn glass-btn-ghost flex cursor-pointer justify-center px-5 py-3 ${subiendo ? "pointer-events-none opacity-60" : ""}`}>
                   📎 {subiendo ? "Subiendo…" : adjunto ? "Cambiar el archivo" : "Elegir el archivo"}
-                  <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" onChange={(e) => { void subirAdjunto(e.target.files?.[0]); e.target.value = ""; }} />
+                  <input type="file" accept=".pdf,application/pdf" className="sr-only" onChange={(e) => { void subirAdjunto(e.target.files?.[0]); e.target.value = ""; }} />
                 </label>
-                <p className="text-center text-xs text-slate-500">PDF, DOC o DOCX, hasta 5 MB.</p>
+                <p className="text-center text-xs text-slate-500">En PDF, de hasta 5 MB.</p>
               </div>
             )}
           </div>
@@ -709,9 +784,9 @@ function Revision({ d, r, adjunto, foto, editar }: { d: DatosCv; r: Respuestas; 
     disponibilidad: [d.viajar && `Viajar: ${d.viajar}`, d.licencia && `Licencia: ${d.licencia}${d.licencia === "Sí" && d.licenciaCategoria ? ` (${d.licenciaCategoria})` : ""}`, d.vehiculo && `Vehículo: ${d.vehiculo}`].filter(Boolean).join(" · ") || "Sin cargar",
     situacion: d.trabajaActualmente ? (d.trabajaActualmente === "Sí" ? "Trabajando actualmente" : "Sin trabajo actualmente") : "",
     experiencia: [d.tieneExperiencia === "Sí" ? d.experiencias.map((x) => `${x.puesto} · ${x.empresa}${periodoExperiencia(x) ? ` (${periodoExperiencia(x)})` : ""}`).join(" · ") : d.tieneExperiencia === "No" ? "Sin experiencia previa" : "", d.aniosExperiencia].filter(Boolean).join(" · "),
-    modalidad: [d.modalidad, d.jornada.toLowerCase()].filter(Boolean).join(" · "),
+    modalidad: [d.modalidad && `Modalidad: ${d.modalidad}`, d.jornada && `Jornada: ${d.jornada}`].filter(Boolean).join(" · "),
     perfil: d.perfil.trim().slice(0, 120) + (d.perfil.trim().length > 120 ? "…" : ""),
-    adjunto: adjunto ? adjunto.nombre : "Sin archivo (no hace falta)",
+    adjunto: adjunto ? adjunto.nombre : "Sin archivo (es opcional)",
   };
   return (
     <ul className="space-y-2">

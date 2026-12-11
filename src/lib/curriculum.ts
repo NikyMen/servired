@@ -19,7 +19,7 @@ export const NIVELES_IDIOMA = ["Básico", "Intermedio", "Avanzado", "Nativo"] as
 export const SEXOS = ["Masculino", "Femenino", "Otro", "Prefiero no decirlo"] as const;
 export const VIAJAR = ["Sí", "No", "Ocasionalmente"] as const;
 export const MODALIDADES = ["Presencial", "Remoto", "Híbrido", "Indistinto"] as const;
-export const JORNADAS = ["Jornada completa", "Media jornada", "Ambos"] as const;
+export const JORNADAS = ["Jornada completa", "Media jornada", "Indistinto"] as const;
 export const SI_NO = ["Sí", "No"] as const;
 export const ANIOS_EXPERIENCIA = ["Menos de 1 año", "1 a 3 años", "3 a 5 años", "5 a 10 años", "Más de 10 años"] as const;
 export const PERSONAS_A_CARGO = ["1 a 5", "6 a 10", "11 a 20", "Más de 20"] as const;
@@ -158,8 +158,8 @@ function comparable(fecha: string, borde: "inicio" | "fin") {
   return ANIO.test(fecha) ? `${fecha}-${borde === "inicio" ? "01" : "12"}` : fecha;
 }
 
-/** Los textos de jornada de la primera versión del formulario. */
-const JORNADA_VIEJA: Record<string, string> = { Completa: "Jornada completa", Media: "Media jornada", Ambas: "Ambos" };
+/** Los textos de jornada de versiones anteriores del formulario («Ambos» pasó a «Indistinto»). */
+const JORNADA_VIEJA: Record<string, string> = { Completa: "Jornada completa", Media: "Media jornada", Ambas: "Indistinto", Ambos: "Indistinto" };
 
 /** Años en número (perfil de Ofrezco o un CV viejo) al rango que se elige en pantalla. */
 export function rangoDeAnios(anios: number): (typeof ANIOS_EXPERIENCIA)[number] {

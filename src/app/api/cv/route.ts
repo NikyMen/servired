@@ -11,23 +11,43 @@ async function cuenta() {
   return { user };
 }
 
-async function leerDatos(req: NextRequest) {
-  const body = (await req.json().catch(() => null)) as { datos?: unknown } | null;
-  return body ? normalizarCv(body.datos) : null;
+/** Id de una pantalla de CvForm («nacimiento», «cursosPregunta»…). */
+const PANTALLA = /^[a-zA-Z]{1,40}$/;
+
+async function leerCuerpo(req: NextRequest) {
+  const body = (await req.json().catch(() => null)) as { datos?: unknown; pantalla?: unknown } | null;
+  if (!body) return null;
+  const pantalla = typeof body.pantalla === "string" && PANTALLA.test(body.pantalla) ? body.pantalla : null;
+  return { datos: normalizarCv(body.datos), pantalla };
 }
 
 /**
- * PUT /api/cv: guarda el borrador en cada «Continuar». No valida: un paso a
- * medias también se guarda, así un corte de luz no hace perder lo escrito.
+ * GET /api/cv: cuándo se guardó por última vez. El formulario lo mira al
+ * abrir: si el celular le mostró una copia vieja de la página (volver atrás
+ * reusa la que tenía en memoria), recarga para no pisar lo que ya avanzó.
+ */
+export async function GET() {
+  const { user, error } = await cuenta();
+  if (error) return error;
+  const fila = await prisma.curriculum.findUnique({ where: { userId: user.id }, select: { updatedAt: true } });
+  return NextResponse.json({ actualizado: fila?.updatedAt.toISOString() ?? null }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * PUT /api/cv: guarda el borrador a medida que avanza, con la pantalla donde
+ * está, para retomar ahí si sale y vuelve. No valida: un paso a medias
+ * también se guarda, así un corte de luz no hace perder lo escrito.
  */
 export async function PUT(req: NextRequest) {
   const { user, error } = await cuenta();
   if (error) return error;
-  const datos = await leerDatos(req);
-  if (!datos) return NextResponse.json({ error: "Datos inválidos." }, { status: 400 });
+  const cuerpo = await leerCuerpo(req);
+  if (!cuerpo) return NextResponse.json({ error: "Datos inválidos." }, { status: 400 });
+  const { datos, pantalla } = cuerpo;
   datos.email = user.email;
   const json = JSON.stringify(datos);
-  await prisma.curriculum.upsert({ where: { userId: user.id }, create: { userId: user.id, datos: json }, update: { datos: json } });
+  const cambios = { datos: json, ...(pantalla ? { pantalla } : {}) };
+  await prisma.curriculum.upsert({ where: { userId: user.id }, create: { userId: user.id, ...cambios }, update: cambios });
   return NextResponse.json({ ok: true });
 }
 
@@ -38,8 +58,9 @@ export async function PUT(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const { user, error } = await cuenta();
   if (error) return error;
-  const datos = await leerDatos(req);
-  if (!datos) return NextResponse.json({ error: "Datos inválidos." }, { status: 400 });
+  const cuerpo = await leerCuerpo(req);
+  if (!cuerpo) return NextResponse.json({ error: "Datos inválidos." }, { status: 400 });
+  const { datos } = cuerpo;
   datos.email = user.email;
   const falta = primerPasoIncompleto(datos);
   if (falta) return NextResponse.json({ error: falta.error, paso: falta.indice + 1 }, { status: 422 });

@@ -852,7 +852,8 @@ model Curriculum {
   /// los pasos los define el cliente y cambian; nada de esto se filtra en SQL.
   datos String @default("{}")
 
-  /// CV propio opcional (PDF, DOC o DOCX), cifrado en la carpeta privada del KYC.
+  /// CV propio opcional en PDF (hasta dic/2026 también DOC o DOCX), cifrado en
+  /// la carpeta privada del KYC.
   adjunto       String?
   adjuntoNombre String?
   adjuntoTipo   String?
@@ -860,6 +861,10 @@ model Curriculum {
 
   /// Null = borrador: todavía no tocó «Finalizar».
   completedAt DateTime?
+
+  /// Pantalla del formulario donde quedó el borrador (id de PANTALLAS en
+  /// CvForm), para retomar ahí al volver. Null = la primera que falte.
+  pantalla String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 }

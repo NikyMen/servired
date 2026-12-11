@@ -11,7 +11,9 @@ Pedido: «propuesta poner en el perfil», «propuesta x "crear mi CV"», «al cr
 - **Como el alta del oferente:** un paso por pantalla, «Paso N de 11», Atrás/Continuar, «Saltear este paso» en los opcionales. Se precarga con el KYC y el perfil de Ofrezco (nombre, teléfono, nacimiento, domicilio, oficio, años, descripción y su trabajo actual). `/mi-cv` y `/pro/mi-cv` son la misma página, cada una con el color de su lado.
 - **Pasos (11/12/2026):** los 13 del documento, en su orden, con una pregunta por pantalla. Las de opciones avanzan solas al tocar (Sí/No, niveles, años y personas a cargo por rango, categorías de licencia, idiomas comunes). Obligatorios: datos personales, formación, situación laboral, experiencia, modalidad y perfil. La foto es opcional y se saca o cambia en el primer paso. «¿Tuviste personas a cargo?» va en cada trabajo, como en el documento; «¿Lideraste equipos?» y «¿Cuántas personas?» son las preguntas filtro.
 - **Oferente con cuenta:** el CV arranca con su KYC (nombre, nacimiento, teléfono, dirección), su perfil (oficio, años, descripción, trabajo actual) y sus matrículas o certificados aprobados como cursos, y saltea esas preguntas: pregunta solo lo que falta. Todo se ve y se edita en la confirmación.
-- **Decisiones 2 a 5:** sexo opcional con «Prefiero no decirlo»; CV adjunto opcional (PDF, DOC o DOCX hasta 5 MB, cifrado en la carpeta privada); **sí se genera el PDF** a partir del formulario (`src/lib/cv-pdf.ts`, con `pdf-lib`), que es lo que se descarga.
+- **Decisiones 2 a 5:** sexo opcional con «Prefiero no decirlo»; CV adjunto opcional (solo PDF hasta 5 MB desde el 11/12/2026, a pedido del cliente; antes también DOC y DOCX; cifrado en la carpeta privada); **sí se genera el PDF** a partir del formulario (`src/lib/cv-pdf.ts`, con `pdf-lib`), que es lo que se descarga.
+- **Se guarda solo (11/12/2026, a pedido del cliente):** el borrador va al servidor un ratito después de cada cambio y al salir, con la pantalla donde está (`Curriculum.pantalla`), y al volver retoma ahí con el aviso «Seguís donde lo dejaste». Volver atrás en el celular mostraba la copia vieja de la página que Next guarda en memoria, y arrancaba de cero: al abrir, el formulario pregunta a `GET /api/cv` la fecha del último guardado y, si no coincide, recarga. Un CV ya terminado no se autoguarda: sus cambios van con «Guardar cambios».
+- **Textos (11/12/2026):** jornada «Ambos» pasó a «Indistinto» (los guardados se leen igual). En el PDF las etiquetas llevan las opciones: «Modalidad – Presencial/Remoto» y «Jornada – Tiempo completo/Parcial», como en el documento del cliente.
 - **Admin, «Aceptan dependencia»:** columna CV con «Descargar CV» (PDF) y el adjunto si hay; «Descargar todos los CV» arma un solo PDF, una hoja nueva por persona. Cada descarga queda en `DocumentAccessLog` (`source: "cv"`).
 - **Usuarios de RRHH** (`UsuarioRrhh`): los crea administración al pie de esa pestaña. Entran por `/admin/entrar` con cookie propia y solo ven esa pestaña y las descargas; `requireAdmin` no los reconoce.
 - **Pendiente de esta etapa:** filtros y exportación a CSV del listado (sección 2, «Admin»).
@@ -88,7 +90,7 @@ El documento no le pone número ni título; en el resumen final figura como «Di
 - [ ] «Contanos brevemente sobre vos»: texto de 50 a 1000 caracteres, con la ayuda «Resumí tu experiencia, fortalezas, conocimientos y objetivos profesionales».
 
 ### Paso 12. Adjuntar CV (#)
-- [ ] CV actualizado. **Formatos (el cliente nos pide definirlos): PDF, DOC y DOCX, hasta 5 MB.**
+- [ ] CV actualizado. **Formato: PDF hasta 5 MB** (al principio también DOC y DOCX; el cliente pidió solo PDF el 11/12/2026).
   - Se valida el tipo real por los primeros bytes: PDF `%PDF-`, DOCX `PK` (zip), DOC `D0 CF 11 E0`.
   - Se guarda en la carpeta privada (`kyc.ts`), no en `public/uploads`: un CV tiene DNI, dirección y teléfono.
   - Solo lo descarga administración con sesión de admin, como los documentos de KYC.

@@ -74,7 +74,7 @@ export async function cvParaEditar(userId: string) {
   const fila = await prisma.curriculum.findUnique({ where: { userId } });
   if (!fila) {
     const { datos, cargados } = await precargaCv(userId);
-    return { datos, cargados, nuevo: true, completo: false, adjunto: null, actualizado: null };
+    return { datos, cargados, nuevo: true, completo: false, adjunto: null, actualizado: null, pantalla: null };
   }
   const datos = leerCv(fila.datos);
   // El correo es el de la cuenta: si lo cambió, el CV lo sigue.
@@ -87,6 +87,7 @@ export async function cvParaEditar(userId: string) {
     completo: Boolean(fila.completedAt),
     adjunto: fila.adjunto ? { nombre: fila.adjuntoNombre ?? "CV", size: fila.adjuntoSize ?? 0 } : null,
     actualizado: fila.updatedAt.toISOString(),
+    pantalla: fila.pantalla,
   };
 }
 

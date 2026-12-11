@@ -225,14 +225,14 @@ const TIPOS_CV = {
 } as const;
 
 /**
- * El CV propio que adjunta quien arma su CV: PDF, DOC o DOCX de hasta 5 MB, a
- * la carpeta privada (tiene DNI, dirección y teléfono). Manda el contenido:
- * el navegador a veces no informa el tipo de un .doc, así que la extensión
- * solo elige entre los formatos y los primeros bytes confirman.
+ * El CV propio que adjunta quien arma su CV: un PDF de hasta 5 MB, a la
+ * carpeta privada (tiene DNI, dirección y teléfono). Manda el contenido: la
+ * extensión elige el formato y los primeros bytes lo confirman. Hasta dic/2026
+ * también se aceptaban DOC y DOCX; los que ya se subieron se siguen bajando.
  */
 export async function saveCvFile(file: File) {
   const ext = file.name.toLowerCase().split(".").pop() ?? "";
-  if (!(ext in TIPOS_CV)) throw new Error("Subí tu CV en PDF, DOC o DOCX.");
+  if (ext !== "pdf") throw new Error("Subí tu CV en formato PDF.");
   if (!file.size || file.size > MAX_CV_BYTES) throw new Error("El CV tiene que pesar hasta 5 MB.");
   const tipo = TIPOS_CV[ext as keyof typeof TIPOS_CV];
   const buffer = Buffer.from(await file.arrayBuffer());

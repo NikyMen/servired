@@ -74,6 +74,7 @@ test("un CV de la primera versión (números y textos viejos) se pasa a las opci
   assert.equal(d.jornada, "Jornada completa");
   assert.equal(d.herramientas.Excel, "", "«No uso» ahora es no marcarla");
   assert.equal(d.herramientas.Word, "Básico");
+  assert.equal(normalizarCv({ jornada: "Ambos" }).jornada, "Indistinto", "«Ambos» pasó a decir «Indistinto»");
 });
 
 test("los pasos opcionales vacíos no frenan, pero un ítem a medias sí", () => {

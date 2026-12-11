@@ -19,6 +19,8 @@ export async function MiCvPagina({ lado }: { lado: "cliente" | "pro" }) {
       cargados={cv.cargados}
       nuevo={cv.nuevo}
       completo={cv.completo}
+      pantallaGuardada={cv.pantalla}
+      actualizado={cv.actualizado}
       adjuntoInicial={cv.adjunto}
       avatarUrl={user.avatarUrl}
       nombreCuenta={user.name}
