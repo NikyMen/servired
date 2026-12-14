@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import {
-  ANIOS_EXPERIENCIA, CATEGORIAS_LICENCIA, ESTADOS_ESTUDIO, HERRAMIENTAS, IDIOMAS_COMUNES, JORNADAS, MAX_ITEMS, MODALIDADES,
+  ANIOS_EXPERIENCIA, CATEGORIAS_LICENCIA, DNI_VALIDO, ESTADOS_ESTUDIO, HERRAMIENTAS, IDIOMAS_COMUNES, JORNADAS, MAX_ITEMS, MODALIDADES,
   MESES, NIVELES_EDUCATIVOS, NIVELES_HERRAMIENTA, NIVELES_IDIOMA, PASOS_CV, PERFIL_MAX, PERFIL_MIN, PERSONAS_A_CARGO, SEXOS, SI_NO, VIAJAR,
-  cursoVacio, edad, estudioVacio, experienciaVacia, herramientasLegibles, idiomaVacio, nombreArchivoCv, nombreCompleto, periodoExperiencia,
+  cursoVacio, dniLegible, edad, estudioVacio, soloNumerosDni, experienciaVacia, herramientasLegibles, idiomaVacio, nombreArchivoCv, nombreCompleto, periodoExperiencia,
   primerPasoIncompleto, validarExperiencias, validarPaso,
   type DatosCv, type Experiencia, type PasoCv, type SiNo,
 } from "@/lib/curriculum";
@@ -41,6 +41,7 @@ const lleno = (v: string) => v.trim().length > 0;
 const PANTALLAS: Pantalla[] = [
   { id: "foto", paso: "foto", pregunta: "Tu foto de perfil", ayuda: "Es opcional. Sin foto, el CV va con tus iniciales." },
   { id: "nombre", paso: "personales", pregunta: "¿Cómo te llamás?", campos: ["nombre", "apellido"], valida: (d) => (lleno(d.nombre) && lleno(d.apellido) ? null : "Completá tu nombre y tu apellido.") },
+  { id: "dni", paso: "personales", pregunta: "¿Cuál es tu número de DNI?", campos: ["dni"], valida: (d) => (DNI_VALIDO.test(d.dni) ? null : "Escribí tu DNI completo: 7 u 8 números.") },
   { id: "nacimiento", paso: "personales", pregunta: "¿Cuándo naciste?", campos: ["nacimiento"], valida: (d) => { const anios = edad(d.nacimiento); return anios == null ? "Elegí tu fecha de nacimiento." : anios < 16 ? "Para postularte tenés que tener al menos 16 años." : null; } },
   { id: "sexo", paso: "personales", pregunta: "¿Con qué sexo te identificás?", ayuda: "Opcional.", vacia: (d) => !d.sexo },
   { id: "contacto", paso: "personales", pregunta: "¿Cómo te contactan?", campos: ["telefono", "direccion", "localidad"], valida: (d) => validarPaso("personales", d) },
@@ -419,6 +420,12 @@ export function CvForm({
           </div>
         )}
 
+        {actual === "dni" && (
+          <Campo label="DNI" ayuda="Escribí solo los números: los puntos se ponen solos.">
+            <input value={dniLegible(d.dni)} onChange={(e) => set("dni", soloNumerosDni(e.target.value))} inputMode="numeric" autoComplete="off" placeholder="Ej: 30.123.456" className={FIELD} />
+          </Campo>
+        )}
+
         {actual === "nacimiento" && (
           <Campo label="Fecha de nacimiento" ayuda={edad(d.nacimiento) != null ? `Tenés ${edad(d.nacimiento)} años.` : undefined}>
             <input type="date" value={d.nacimiento} onChange={(e) => set("nacimiento", e.target.value)} max={new Date().toISOString().slice(0, 10)} className={FIELD} />
@@ -776,7 +783,7 @@ function Revision({ d, r, adjunto, foto, editar }: { d: DatosCv; r: Respuestas; 
   const herramientas = herramientasLegibles(d);
   const resumen: Record<Exclude<PasoCv, "revision">, string> = {
     foto: foto ? "Con tu foto de perfil" : "Sin foto (va con tus iniciales)",
-    personales: [nombreCompleto(d), anios != null ? `${anios} años` : "", d.telefono, d.localidad].filter(Boolean).join(" · "),
+    personales: [nombreCompleto(d), d.dni && `DNI ${dniLegible(d.dni)}`, anios != null ? `${anios} años` : "", d.telefono, d.localidad].filter(Boolean).join(" · "),
     formacion: [d.nivelEducativo, ...d.estudios.map((e) => `${e.titulo} (${e.estado.toLowerCase()})`)].filter(Boolean).join(" · "),
     cursos: d.cursos.map((c) => c.nombre).join(" · ") || (r.cursos === "No" ? "Sin cursos" : "Sin cargar"),
     herramientas: [...herramientas, d.software.trim()].filter(Boolean).join(" · ") || "Sin cargar",

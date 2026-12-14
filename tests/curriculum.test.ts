@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { PASOS_CV, cvVacio, edad, experienciaVacia, leerCv, normalizarCv, periodoExperiencia, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
+import { PASOS_CV, cvVacio, dniLegible, edad, experienciaVacia, leerCv, normalizarCv, periodoExperiencia, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
 import { armarPdfCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
 import { ESTADOS_TRABAJO_TERMINADO } from "../src/lib/trabajo";
 
@@ -10,7 +10,7 @@ const hoy = new Date("2026-12-10T12:00:00");
 function cvCompleto(): DatosCv {
   return {
     ...cvVacio(),
-    nombre: "Juana", apellido: "Pérez Gómez", nacimiento: "1990-05-20", email: "juana@example.com", telefono: "379 4123456", direccion: "San Martín 1234", localidad: "Corrientes, Corrientes",
+    nombre: "Juana", apellido: "Pérez Gómez", dni: "35123456", nacimiento: "1990-05-20", email: "juana@example.com", telefono: "379 4123456", direccion: "San Martín 1234", localidad: "Corrientes, Corrientes",
     nivelEducativo: "Terciario", estudios: [{ titulo: "Técnica en Administración", institucion: "Instituto Tecnológico", inicio: "2010", estado: "Completo" }],
     trabajaActualmente: "Sí", tieneExperiencia: "Sí",
     experiencias: [{ ...experienciaVacia(), empresa: "Ferretería Centro", puesto: "Encargada de ventas", desde: "2018-03", actual: true, tareas: "Atención al público, caja y stock.", aCargo: "Sí", aCargoDetalle: "4 vendedores" }],
@@ -65,6 +65,16 @@ test("las preguntas filtro se contestan tocando: años, si lideró equipos y cu�
   assert.equal(rangoDeAnios(0), "Menos de 1 año");
   assert.equal(rangoDeAnios(10), "5 a 10 años");
   assert.equal(rangoDeAnios(12), "Más de 10 años");
+});
+
+test("el DNI va en los datos personales: obligatorio, sin puntos y legible en el CV", () => {
+  const d = cvCompleto();
+  assert.equal(validarPaso("personales", d, hoy), null);
+  assert.match(validarPaso("personales", { ...d, dni: "" }, hoy)!, /DNI/);
+  assert.match(validarPaso("personales", { ...d, dni: "123456" }, hoy)!, /DNI/, "menos de 7 números no es un DNI");
+  assert.equal(normalizarCv({ dni: "30.123.456" }).dni, "30123456");
+  assert.equal(dniLegible("30123456"), "30.123.456");
+  assert.equal(dniLegible("5123456"), "5.123.456");
 });
 
 test("un CV de la primera versión (números y textos viejos) se pasa a las opciones nuevas", () => {

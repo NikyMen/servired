@@ -2,7 +2,8 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
-import { cvVacio, experienciaVacia, leerCv, rangoDeAnios, type DatosCv } from "@/lib/curriculum";
+import { decryptKyc } from "@/lib/kyc";
+import { cvVacio, experienciaVacia, leerCv, rangoDeAnios, soloNumerosDni, type DatosCv } from "@/lib/curriculum";
 import { ESTADOS_TRABAJO_TERMINADO } from "@/lib/trabajo";
 import { UPLOAD_URL } from "@/lib/uploads";
 import type { CvParaPdf } from "@/lib/cv-pdf";
@@ -23,7 +24,7 @@ export async function precargaCv(userId: string): Promise<{ datos: DatosCv; carg
     select: {
       name: true, email: true,
       locality: { select: { name: true, province: true } },
-      kycCase: { select: { legalName: true, phone: true, birthDate: true, address: true } },
+      kycCase: { select: { legalName: true, phone: true, birthDate: true, address: true, dniEncrypted: true } },
       professional: {
         select: {
           headline: true, bio: true, businessName: true, yearsExperience: true, phone: true,
@@ -42,8 +43,10 @@ export async function precargaCv(userId: string): Promise<{ datos: DatosCv; carg
   datos.telefono = user.kycCase?.phone || user.professional?.phone || "";
   datos.nacimiento = user.kycCase ? user.kycCase.birthDate.toISOString().slice(0, 10) : "";
   datos.direccion = user.kycCase?.address ?? "";
+  datos.dni = dniDelKyc(user.kycCase?.dniEncrypted);
   datos.localidad = user.locality ? `${user.locality.name}, ${user.locality.province}` : "";
   if (user.kycCase) cargados.push("nombre", "apellido", "nacimiento", "telefono", "direccion");
+  if (datos.dni) cargados.push("dni");
   if (user.locality) cargados.push("localidad");
   const pro = user.professional;
   if (pro) {
@@ -69,6 +72,23 @@ export async function precargaCv(userId: string): Promise<{ datos: DatosCv; carg
   return { datos, cargados };
 }
 
+/** El DNI que validó administración en el KYC, o vacío. */
+function dniDelKyc(cifrado: string | null | undefined) {
+  if (!cifrado) return "";
+  try {
+    return soloNumerosDni(decryptKyc(cifrado));
+  } catch {
+    return "";
+  }
+}
+
+/** Los CV de antes del DNI lo toman del KYC, si la persona lo hizo. */
+async function completarDni(datos: DatosCv, userId: string) {
+  if (datos.dni) return;
+  const kyc = await prisma.kycCase.findUnique({ where: { userId }, select: { dniEncrypted: true } });
+  datos.dni = dniDelKyc(kyc?.dniEncrypted);
+}
+
 /** El CV guardado, o el precargado si todavía no empezó uno. */
 export async function cvParaEditar(userId: string) {
   const fila = await prisma.curriculum.findUnique({ where: { userId } });
@@ -80,6 +100,7 @@ export async function cvParaEditar(userId: string) {
   // El correo es el de la cuenta: si lo cambió, el CV lo sigue.
   const cuenta = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
   if (cuenta) datos.email = cuenta.email;
+  await completarDni(datos, userId);
   return {
     datos,
     cargados: [] as (keyof DatosCv)[],
@@ -163,6 +184,7 @@ export async function cvsParaPdf(userIds: string[]): Promise<(CvParaPdf & { user
   return Promise.all(filas.map(async (fila) => {
     const datos = leerCv(fila.datos);
     datos.email = fila.user.email;
+    await completarDni(datos, fila.userId);
     const pro = fila.user.professional?.profileStatus === "approved" ? fila.user.professional : null;
     return {
       userId: fila.userId,

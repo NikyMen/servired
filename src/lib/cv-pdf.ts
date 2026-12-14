@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
-import { edad, herramientasLegibles, nombreCompleto, periodoExperiencia, type DatosCv } from "@/lib/curriculum";
+import { dniLegible, edad, herramientasLegibles, nombreCompleto, periodoExperiencia, type DatosCv } from "@/lib/curriculum";
 
 /**
  * El CV en PDF, armado a mano con pdf-lib (JavaScript puro, sin Chrome ni
@@ -174,7 +174,7 @@ async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
   if (subtitulo) hoja.texto(subtitulo, { tamano: 12, color: VERDE, negrita: true, ancho: anchoTexto });
   hoja.aire(4);
   const anios = edad(d.nacimiento);
-  const personales = [anios != null ? `${anios} años` : "", d.sexo && d.sexo !== "Prefiero no decirlo" ? d.sexo : "", d.localidad].filter(Boolean).join(" · ");
+  const personales = [d.dni ? `DNI ${dniLegible(d.dni)}` : "", anios != null ? `${anios} años` : "", d.sexo && d.sexo !== "Prefiero no decirlo" ? d.sexo : "", d.localidad].filter(Boolean).join(" · ");
   if (personales) hoja.texto(personales, { tamano: 9.5, color: GRIS, ancho: anchoTexto });
   hoja.texto([d.telefono, d.email].filter(Boolean).join(" · "), { tamano: 9.5, color: GRIS, ancho: anchoTexto });
   if (d.direccion) hoja.texto(d.direccion, { tamano: 9.5, color: GRIS, ancho: anchoTexto });

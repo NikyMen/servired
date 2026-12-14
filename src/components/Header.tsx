@@ -28,6 +28,8 @@ const clientNav: NavItem[] = [
 const proNav: NavItem[] = [
   { href: "/pro", label: "Panel" },
   { href: "/pro/solicitudes", label: "Ver solicitudes" },
+  // El mismo CV que en Busco: el oferente también puede buscar empleo.
+  { href: "/pro/mi-cv", label: "Crear mi CV" },
 ];
 
 export function Header({ mode, user }: { mode: Mode; user: SessionUser | null }) {

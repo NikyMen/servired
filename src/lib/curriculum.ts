@@ -41,6 +41,8 @@ export type Experiencia = {
 export type DatosCv = {
   nombre: string;
   apellido: string;
+  /** Solo los números, 7 u 8. */
+  dni: string;
   /** AAAA-MM-DD, del selector de fecha. */
   nacimiento: string;
   sexo: string;
@@ -101,7 +103,7 @@ export const PERFIL_MAX = 1000;
 
 export function cvVacio(): DatosCv {
   return {
-    nombre: "", apellido: "", nacimiento: "", sexo: "", email: "", telefono: "", direccion: "", localidad: "",
+    nombre: "", apellido: "", dni: "", nacimiento: "", sexo: "", email: "", telefono: "", direccion: "", localidad: "",
     nivelEducativo: "", estudios: [], cursos: [],
     herramientas: { Excel: "", Word: "", PowerPoint: "", Outlook: "" }, software: "", idiomas: [],
     viajar: "", licencia: "", licenciaCategoria: "", vehiculo: "",
@@ -120,6 +122,18 @@ export const experienciaVacia = (): Experiencia => ({ empresa: "", puesto: "", d
 // Saneado: lo que llega del navegador (o de una fila vieja) se recorta y lo
 // que no es una opción válida queda vacío. Nunca tira: un JSON roto es un CV
 // vacío, no un 500.
+
+/** El DNI sin puntos ni espacios: «30.123.456» → «30123456». */
+export function soloNumerosDni(valor: unknown) {
+  return typeof valor === "string" ? valor.replace(/\D/g, "").slice(0, 8) : "";
+}
+
+/** «30123456» → «30.123.456», como se escribe en un CV. */
+export function dniLegible(dni: string) {
+  return dni.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export const DNI_VALIDO = /^\d{7,8}$/;
 
 function texto(valor: unknown, max: number) {
   return typeof valor === "string" ? valor.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max) : "";
@@ -194,6 +208,7 @@ export function normalizarCv(raw: unknown): DatosCv {
   return {
     nombre: texto(r.nombre, 60),
     apellido: texto(r.apellido, 60),
+    dni: soloNumerosDni(r.dni),
     nacimiento: FECHA.test(nacimiento) ? nacimiento : "",
     sexo: opcion(r.sexo, SEXOS),
     email: texto(r.email, 120),
@@ -250,6 +265,7 @@ export function validarPaso(paso: PasoCv, d: DatosCv, hoy = new Date()): string 
   switch (paso) {
     case "personales": {
       if (!lleno(d.nombre) || !lleno(d.apellido)) return "Completá tu nombre y tu apellido.";
+      if (!DNI_VALIDO.test(d.dni)) return "Completá tu número de DNI (7 u 8 números).";
       const anios = edad(d.nacimiento, hoy);
       if (anios == null) return "Elegí tu fecha de nacimiento.";
       if (anios < 16) return "Para postularte tenés que tener al menos 16 años.";

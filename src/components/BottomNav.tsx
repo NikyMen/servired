@@ -35,6 +35,7 @@ const clientItems: Item[] = [
 const proItems: Item[] = [
   { href: "/pro", label: "Panel", icon: GridIcon, exact: true },
   { href: "/pro/solicitudes", label: "Solicitudes", icon: ClipboardIcon },
+  { href: "/pro/mi-cv", label: "Crear mi CV", icon: BriefcaseIcon },
   { href: "/pro/mensajes", label: "Mensajes", icon: ChatIcon, noLeidos: true },
 ];
 

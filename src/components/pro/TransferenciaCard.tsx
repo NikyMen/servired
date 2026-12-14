@@ -46,7 +46,7 @@ export function TransferenciaCard({ guardado, handleViejo, nombreLegal }: { guar
         </div>
       </div>
       <p className="text-sm text-slate-600">
-        Además de Mercado Pago (o en vez de), tu cliente te puede transferir directo a tu CVU, CBU o alias y cargar el comprobante. Vos confirmás cuando te llega y ahí te puede calificar. Sin comisión de ServiRed.
+        Además de Mercado Pago (o en vez de), tu cliente te puede transferir directo a tu CVU, CBU o alias y cargar el comprobante. Vos confirmás cuando te llega y ahí te puede calificar.
       </p>
 
       {!editando && guardado && (
