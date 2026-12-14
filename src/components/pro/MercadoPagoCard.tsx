@@ -116,7 +116,8 @@ function Vinculada({ cuenta, desde, recien, comision }: { cuenta: string; desde:
 
         <p className="mt-4 text-sm text-white/90">Cuando un cliente paga un trabajo terminado, la plata llega directo a tu cuenta de Mercado Pago.</p>
 
-        <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+        {/* La comisión se muestra solo si ServiRed cobra una: sin comisión no se menciona. */}
+        <dl className={`mt-4 grid gap-2 text-sm ${comision > 0 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <div className="rounded-xl bg-white/15 px-3 py-2 backdrop-blur-sm">
             <dt className="text-[11px] font-semibold tracking-wide text-white/70 uppercase">Cuenta</dt>
             <dd className="font-bold">N.º {cuenta}</dd>
@@ -125,10 +126,12 @@ function Vinculada({ cuenta, desde, recien, comision }: { cuenta: string; desde:
             <dt className="text-[11px] font-semibold tracking-wide text-white/70 uppercase">Vinculada desde</dt>
             <dd className="font-bold">{formatDate(desde)}</dd>
           </div>
-          <div className="rounded-xl bg-white/15 px-3 py-2 backdrop-blur-sm">
-            <dt className="text-[11px] font-semibold tracking-wide text-white/70 uppercase">Comisión ServiRed</dt>
-            <dd className="font-bold">{comision > 0 ? `${comision} % por cobro` : "Sin comisión"}</dd>
-          </div>
+          {comision > 0 && (
+            <div className="rounded-xl bg-white/15 px-3 py-2 backdrop-blur-sm">
+              <dt className="text-[11px] font-semibold tracking-wide text-white/70 uppercase">Comisión ServiRed</dt>
+              <dd className="font-bold">{comision} % por cobro</dd>
+            </div>
+          )}
         </dl>
 
         <PlataAlInstante />
