@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 
 /**
  * GET /api/admin/cv/[userId]: el CV de una persona en PDF, para administración
- * o RRHH. Solo de quien sigue en «Aceptan dependencia», y queda anotado quién
+ * o RRHH. Con `?ver=1` se abre en el navegador en vez de bajarse. Solo de quien sigue en «Aceptan dependencia», y queda anotado quién
  * lo descargó, como con los documentos del KYC.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ userId: string }> }) {
@@ -19,7 +19,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ userId: 
   if (!cv) return NextResponse.json({ error: "Esta persona no tiene un CV terminado." }, { status: 404 });
   await registrarAcceso(req, { source: "cv", documentId: userId, documentKind: "cv_pdf", ownerUserId: userId }, quienMira(acceso));
   const pdf = await armarPdfCv([cv], nombreArchivoCv(cv.datos).replace(/\.pdf$/, ""));
+  const modo = new URL(req.url).searchParams.has("ver") ? "inline" : "attachment";
   return new NextResponse(Buffer.from(pdf), {
-    headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${nombreArchivoCv(cv.datos)}"`, "Cache-Control": "private, no-store" },
+    headers: { "Content-Type": "application/pdf", "Content-Disposition": `${modo}; filename="${nombreArchivoCv(cv.datos)}"`, "Cache-Control": "private, no-store" },
   });
 }

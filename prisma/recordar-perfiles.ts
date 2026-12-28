@@ -1,28 +1,33 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { puedeRecibir } from "../src/lib/avisos-correo";
 import { appUrl, sendMail } from "../src/lib/mailer";
 import { prisma } from "../src/lib/prisma";
 import { telefonoLegible, validSupportPhone, waLink } from "../src/lib/whatsapp";
 
 /**
  * Correo a quienes empezaron y no terminaron su perfil, para que vuelvan a
- * entrar. Cuatro casos, cada uno con su texto y su botón:
+ * entrar. Cinco casos, cada uno con su texto y su botón:
  *
  *   verificar → se registró y nunca puso el código de 6 dígitos (no tiene sesión).
  *   alta      → confirmó el correo pero le falta aceptar los términos o elegir localidad.
  *   cambios   → administración le pidió cambios en la verificación de Ofrezco.
  *   oferente  → se registró para ofrecer (tildó ofertas en relación de
  *               dependencia, que solo aparece en ese alta) y nunca mandó la verificación.
+ *   cv        → invitación a armar «Mi CV», a toda cuenta activa que no lo terminó.
+ *               Solo sale pidiéndola con --grupo=cv: no es un recordatorio de rutina.
  *
  *   pnpm perfiles:recordar                         → cuenta a quiénes les llegaría, sin mandar nada
  *   pnpm perfiles:recordar --vista-previa          → escribe un correo por caso en output/recordatorio/
- *   pnpm perfiles:recordar --prueba=vos@mail.com   → manda los cuatro casos solo a esa casilla
+ *   pnpm perfiles:recordar --prueba=vos@mail.com   → manda todos los casos solo a esa casilla
  *   pnpm perfiles:recordar --enviar [--limite=250] [--grupo=verificar]
+ *   pnpm perfiles:recordar --grupo=cv [--enviar]   → la invitación a completar el CV
  *
  * - Las cuentas suspendidas no reciben nada, y a quien se registró hace menos
  *   de 2 horas tampoco (todavía puede estar con el código en la mano).
  * - Anota cada envío en `recordatorios-perfil.txt` (correo, caso y fecha) y no
- *   le repite el recordatorio a nadie antes de `--cada=7` días.
+ *   le repite el recordatorio a nadie antes de `--cada=7` días. La del CV mira
+ *   solo las invitaciones del CV anteriores.
  * - Brevo gratis son 300 correos por día, y los códigos de verificación salen
  *   de la misma cuota: por eso el límite de 250.
  * - En el server hay que cargar los .env antes (tsx no los lee solo):
@@ -41,7 +46,7 @@ const TEXTO = "#334155";
 const SUAVE = "#64748b";
 const FUENTE = "'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 
-const GRUPOS = ["verificar", "alta", "cambios", "oferente"] as const;
+const GRUPOS = ["verificar", "alta", "cambios", "oferente", "cv"] as const;
 type Grupo = (typeof GRUPOS)[number];
 
 type Caso = { asunto: string; titulo: string; cuerpo: string[]; boton: string; ruta: string; color: string };
@@ -91,6 +96,19 @@ const CASOS: Record<Grupo, Caso> = {
     ruta: "/pro",
     color: VERDE,
   },
+  cv: {
+    asunto: "armá tu CV gratis en ServiRed y llegá a más trabajos",
+    titulo: "Tu próximo trabajo puede empezar por tu CV",
+    cuerpo: [
+      "En ServiRed ya podés crear tu CV gratis, desde el celular y en pocos minutos.",
+      "Con tu CV completo ampliás tu alcance laboral: además de los clientes de la app, podés recibir ofertas de trabajo en relación de dependencia.",
+      "Y te presentás de forma más profesional: tu experiencia, tus estudios y tus datos, ordenados en un PDF listo para descargar y compartir.",
+      "Vas respondiendo de a una pregunta y se guarda solo: si no lo terminás hoy, seguís después desde donde quedaste.",
+    ],
+    boton: "Crear mi CV",
+    ruta: "/mi-cv",
+    color: AZUL,
+  },
 };
 
 type Persona = { email: string; name: string; grupo: Grupo };
@@ -115,8 +133,10 @@ export function armarRecordatorio(persona: Persona, logo: string) {
   const nombre = primerNombre(persona.name);
   const url = `${appUrl()}${c.ruta}`;
   const sitio = appUrl().replace(/^https?:\/\//, "");
+  const motivo = persona.grupo === "cv" ? "tenés una cuenta" : "empezaste a crear tu cuenta";
+  const consulta = persona.grupo === "cv" ? "Hola, estoy armando mi CV en ServiRed y tengo una consulta." : "Hola, estoy terminando mi perfil en ServiRed y tengo una consulta.";
   const phone = validSupportPhone(process.env.SOPORTE_WHATSAPP ?? "");
-  const wa = phone ? { href: waLink(phone, "Hola, estoy terminando mi perfil en ServiRed y tengo una consulta."), telefono: telefonoLegible(phone) } : null;
+  const wa = phone ? { href: waLink(phone, consulta), telefono: telefonoLegible(phone) } : null;
   const ayuda = wa
     ? `Respondé este correo o escribinos por <a href="${wa.href}" style="color:${c.color};font-weight:600;text-decoration:none;">WhatsApp al ${escapar(wa.telefono)}</a>.`
     : "Respondé este correo y te ayudamos.";
@@ -173,7 +193,7 @@ export function armarRecordatorio(persona: Persona, logo: string) {
   </table>
   <table role="presentation" class="tarjeta" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;">
     <tr><td align="center" style="padding:18px 36px 8px 36px;font-family:${FUENTE};font-size:11px;line-height:17px;color:#94a3b8;">
-      Recibís este correo porque empezaste a crear tu cuenta en <a href="${appUrl()}" style="color:#94a3b8;">${escapar(sitio)}</a> con ${escapar(persona.email)}.<br>
+      Recibís este correo porque ${motivo} en <a href="${appUrl()}" style="color:#94a3b8;">${escapar(sitio)}</a> con ${escapar(persona.email)}.<br>
       Si no querés recibir más recordatorios, respondé este correo con la palabra BAJA.
     </td></tr>
   </table>
@@ -194,7 +214,7 @@ export function armarRecordatorio(persona: Persona, logo: string) {
     "El equipo de ServiRed",
     "",
     "--",
-    `Recibís este correo porque empezaste a crear tu cuenta en ServiRed con ${persona.email}. Si no querés recibir más recordatorios, respondé con la palabra BAJA.`,
+    `Recibís este correo porque ${motivo} en ServiRed con ${persona.email}. Si no querés recibir más recordatorios, respondé con la palabra BAJA.`,
   ].join("\n");
 
   return { subject: nombre ? `${nombre}, ${c.asunto}` : c.asunto.charAt(0).toLocaleUpperCase("es-AR") + c.asunto.slice(1), html, text };
@@ -228,13 +248,23 @@ async function pendientes(): Promise<Persona[]> {
   return personas;
 }
 
-/** Último envío a cada correo, según el registro. */
-async function ultimosEnvios(registro: string) {
+/** A quién invitar a armar el CV: toda cuenta activa que todavía no lo terminó. */
+async function sinCv(): Promise<Persona[]> {
+  const usuarios = await prisma.user.findMany({
+    where: { accountStatus: "approved", emailVerifiedAt: { not: null }, OR: [{ curriculum: null }, { curriculum: { completedAt: null } }] },
+    orderBy: { createdAt: "asc" },
+    select: { email: true, name: true, accountStatus: true, emailVerifiedAt: true },
+  });
+  return usuarios.filter(puedeRecibir).map((u) => ({ email: u.email.trim().toLowerCase(), name: u.name, grupo: "cv" }));
+}
+
+/** Último envío a cada correo, según el registro. La invitación del CV y los recordatorios se cuentan aparte. */
+async function ultimosEnvios(registro: string, soloCv: boolean) {
   const ultimos = new Map<string, number>();
   for (const linea of (await readFile(registro, "utf8").catch(() => "")).split("\n")) {
-    const [email, , fecha] = linea.trim().split("\t");
+    const [email, grupo, fecha] = linea.trim().split("\t");
     const ms = Date.parse(fecha ?? "");
-    if (email && Number.isFinite(ms)) ultimos.set(email.toLowerCase(), Math.max(ultimos.get(email.toLowerCase()) ?? 0, ms));
+    if (email && Number.isFinite(ms) && (grupo === "cv") === soloCv) ultimos.set(email.toLowerCase(), Math.max(ultimos.get(email.toLowerCase()) ?? 0, ms));
   }
   return ultimos;
 }
@@ -244,6 +274,7 @@ const EJEMPLOS: Record<Grupo, Persona> = {
   alta: { name: "Lucía", email: "lucia@ejemplo.com", grupo: "alta" },
   cambios: { name: "Martín", email: "martin@ejemplo.com", grupo: "cambios" },
   oferente: { name: "Jorge", email: "jorge@ejemplo.com", grupo: "oferente" },
+  cv: { name: "Carla", email: "carla@ejemplo.com", grupo: "cv" },
 };
 
 async function main() {
@@ -279,13 +310,13 @@ async function main() {
   const registro = valor("--registro") ?? REGISTRO;
   const cadaDias = Number(valor("--cada") ?? 7);
   const limite = Number(valor("--limite") ?? LIMITE_POR_DEFECTO);
-  const ultimos = await ultimosEnvios(registro);
+  const ultimos = await ultimosEnvios(registro, grupoPedido === "cv");
   const corte = Date.now() - cadaDias * 24 * 60 * 60 * 1000;
 
-  const todos = (await pendientes()).filter((p) => !grupoPedido || p.grupo === grupoPedido);
+  const todos = grupoPedido === "cv" ? await sinCv() : (await pendientes()).filter((p) => !grupoPedido || p.grupo === grupoPedido);
   const aMandar = todos.filter((p) => (ultimos.get(p.email) ?? 0) < corte);
 
-  console.log(`[recordar] ${todos.length} con el perfil sin terminar · ${todos.length - aMandar.length} ya recibieron uno hace menos de ${cadaDias} días · ${aMandar.length} por mandar`);
+  console.log(`[recordar] ${todos.length} ${grupoPedido === "cv" ? "sin el CV terminado" : "con el perfil sin terminar"} · ${todos.length - aMandar.length} ya recibieron uno hace menos de ${cadaDias} días · ${aMandar.length} por mandar`);
   for (const grupo of GRUPOS) {
     const delGrupo = aMandar.filter((p) => p.grupo === grupo);
     if (delGrupo.length) console.log(`  ${grupo.padEnd(9)} ${delGrupo.length}: ${delGrupo.slice(0, 8).map((p) => ocultar(p.email)).join(", ")}${delGrupo.length > 8 ? ", …" : ""}`);

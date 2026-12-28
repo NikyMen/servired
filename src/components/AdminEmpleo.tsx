@@ -6,7 +6,7 @@ type Candidato = Awaited<ReturnType<typeof listarCandidatos>>[number];
 
 /**
  * «Aceptan dependencia»: quienes quieren ofertas en relación de dependencia,
- * con su CV para descargar de a uno o todos juntos. La usan administración y
+ * con su CV debajo del nombre para verlo o bajarlo, de a uno o todos juntos. La usan administración y
  * RRHH; las cuentas de RRHH (`usuariosRrhh`) solo las administra el admin.
  */
 export function AdminEmpleo({ candidatos, usuariosRrhh }: { candidatos: Candidato[]; usuariosRrhh: UsuarioRrhhFila[] | null }) {
@@ -30,7 +30,7 @@ export function AdminEmpleo({ candidatos, usuariosRrhh }: { candidatos: Candidat
         <div className="adm-card overflow-x-auto">
           <table className="adm-table min-w-[960px]">
             <thead>
-              <tr><th>Persona</th><th>Contacto</th><th>CV</th><th>Oferente</th><th>Rubros</th><th>Localidad</th><th>Desde</th></tr>
+              <tr><th>Persona</th><th>Contacto</th><th>Oferente</th><th>Rubros</th><th>Localidad</th><th>Desde</th></tr>
             </thead>
             <tbody>
               {candidatos.map((persona) => {
@@ -42,23 +42,22 @@ export function AdminEmpleo({ candidatos, usuariosRrhh }: { candidatos: Candidat
                     <td>
                       <p className="font-semibold text-slate-900">{persona.name}</p>
                       {persona.professional?.headline && <p className="text-xs text-slate-500">{persona.professional.headline}</p>}
+                      {cv?.completedAt ? (
+                        <div className="mt-2 space-y-1">
+                          <div className="flex flex-wrap gap-1.5">
+                            <a href={`/api/admin/cv/${persona.id}?ver=1`} target="_blank" rel="noopener noreferrer" className="adm-btn adm-btn-sm">Ver CV</a>
+                            <a href={`/api/admin/cv/${persona.id}`} className="adm-btn adm-btn-ghost adm-btn-sm">Descargar</a>
+                          </div>
+                          {cv.adjunto && <a href={`/api/admin/cv/${persona.id}/adjunto`} className="block text-xs text-indigo-700 hover:underline">+ su CV propio{cv.adjuntoNombre ? ` (${cv.adjuntoNombre})` : ""}</a>}
+                          <p className="text-[11px] text-slate-400">Actualizado el {formatDate(cv.updatedAt)}</p>
+                        </div>
+                      ) : (
+                        <span className={`adm-badge mt-2 ${cv ? "adm-badge-warn" : ""}`}>{cv ? "CV a medio armar" : "Sin CV"}</span>
+                      )}
                     </td>
                     <td>
                       <a href={`mailto:${persona.email}`} className="block text-indigo-700 hover:underline">{persona.email}</a>
                       {telefono ? <span className="text-xs text-slate-600">{telefono}</span> : <span className="text-xs text-slate-400">Sin teléfono todavía</span>}
-                    </td>
-                    <td>
-                      {cv?.completedAt ? (
-                        <div className="space-y-1">
-                          <a href={`/api/admin/cv/${persona.id}`} className="adm-btn adm-btn-sm">Descargar CV</a>
-                          {cv.adjunto && <a href={`/api/admin/cv/${persona.id}/adjunto`} className="block text-xs text-indigo-700 hover:underline">+ su CV propio{cv.adjuntoNombre ? ` (${cv.adjuntoNombre})` : ""}</a>}
-                          <p className="text-[11px] text-slate-400">Actualizado el {formatDate(cv.updatedAt)}</p>
-                        </div>
-                      ) : cv ? (
-                        <span className="adm-badge adm-badge-warn">CV a medio armar</span>
-                      ) : (
-                        <span className="adm-badge">Sin CV</span>
-                      )}
                     </td>
                     <td>
                       {persona.professional ? (

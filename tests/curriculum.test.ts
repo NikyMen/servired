@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { PASOS_CV, cvVacio, dniLegible, edad, experienciaVacia, leerCv, normalizarCv, periodoExperiencia, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
-import { armarPdfCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
+import { armarPdfCv, encabezadoCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
 import { ESTADOS_TRABAJO_TERMINADO } from "../src/lib/trabajo";
 
 const hoy = new Date("2026-12-10T12:00:00");
@@ -121,6 +121,17 @@ test("el PDF solo usa caracteres que entienden sus fuentes y corta renglones por
   assert.ok(lineas.every((l) => l.length * 5 <= 50));
   assert.equal(lineas.join(" "), "uno dos tres cuatro cinco");
   assert.ok(renglones("https://servired.example/profesionales/abcdefghijklmnop", fuente, 10, 50).every((l) => l.length <= 10), "una palabra larga se parte");
+});
+
+test("el encabezado del CV va en el orden que pidió el cliente y sin el nivel educativo", () => {
+  assert.deepEqual(encabezadoCv({ ...cvCompleto(), sexo: "Femenino" }, hoy), [
+    "Pérez Gómez, Juana",
+    "Femenino · 36 años · DNI 35.123.456",
+    "379 4123456 · juana@example.com",
+    "Corrientes, Corrientes · San Martín 1234",
+  ]);
+  // Lo que falta no deja separadores sueltos.
+  assert.equal(encabezadoCv({ ...cvCompleto(), sexo: "Prefiero no decirlo", dni: "" }, hoy)[1], "36 años");
 });
 
 test("el PDF de varios CV tiene una hoja nueva por persona", async () => {

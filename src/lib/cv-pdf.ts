@@ -148,12 +148,27 @@ function iniciales(d: DatosCv) {
   return `${d.nombre.trim()[0] ?? ""}${d.apellido.trim()[0] ?? ""}`.toUpperCase() || "CV";
 }
 
+/**
+ * Los renglones de arriba del CV, en el orden que pidió el cliente: apellido y
+ * nombre; sexo, edad y DNI; teléfono y mail; ciudad y dirección. El nivel
+ * educativo va en «Formación académica».
+ */
+export function encabezadoCv(d: DatosCv, hoy = new Date()) {
+  const anios = edad(d.nacimiento, hoy);
+  return [
+    [d.apellido.trim(), d.nombre.trim()].filter(Boolean).join(", "),
+    [d.sexo && d.sexo !== "Prefiero no decirlo" ? d.sexo : "", anios != null ? `${anios} años` : "", d.dni ? `DNI ${dniLegible(d.dni)}` : ""].filter(Boolean).join(" · "),
+    [d.telefono, d.email].filter(Boolean).join(" · "),
+    [d.localidad, d.direccion.trim()].filter(Boolean).join(" · "),
+  ].filter(Boolean);
+}
+
 async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
   const d = cv.datos;
   const hoja = new Hoja(doc, f, `CV de ${nombreCompleto(d)} · generado en ServiRed el ${fechaCorta(new Date())} · actualizado el ${fechaCorta(cv.actualizado)}`);
   const p = hoja.pagina;
 
-  // Encabezado: foto o iniciales, nombre, a qué se dedica y contacto.
+  // Encabezado: foto o iniciales, nombre, datos personales y a qué se dedica.
   const lado = 78;
   const xFoto = A4.ancho - MARGEN - lado;
   const yFoto = A4.alto - MARGEN - lado;
@@ -169,15 +184,14 @@ async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
   }
 
   const anchoTexto = ANCHO_UTIL - lado - 16;
-  hoja.texto(nombreCompleto(d), { tamano: 22, negrita: true, color: AZUL, ancho: anchoTexto, interlineado: 1.15 });
-  const subtitulo = cv.servired ? `${cv.servired.oficio} · ${cv.servired.tipo}` : d.nivelEducativo ? `Nivel educativo: ${d.nivelEducativo}` : "";
-  if (subtitulo) hoja.texto(subtitulo, { tamano: 12, color: VERDE, negrita: true, ancho: anchoTexto });
+  const [titulo, ...renglonesDatos] = encabezadoCv(d);
+  hoja.texto(titulo, { tamano: 22, negrita: true, color: AZUL, ancho: anchoTexto, interlineado: 1.15 });
   hoja.aire(4);
-  const anios = edad(d.nacimiento);
-  const personales = [d.dni ? `DNI ${dniLegible(d.dni)}` : "", anios != null ? `${anios} años` : "", d.sexo && d.sexo !== "Prefiero no decirlo" ? d.sexo : "", d.localidad].filter(Boolean).join(" · ");
-  if (personales) hoja.texto(personales, { tamano: 9.5, color: GRIS, ancho: anchoTexto });
-  hoja.texto([d.telefono, d.email].filter(Boolean).join(" · "), { tamano: 9.5, color: GRIS, ancho: anchoTexto });
-  if (d.direccion) hoja.texto(d.direccion, { tamano: 9.5, color: GRIS, ancho: anchoTexto });
+  for (const renglon of renglonesDatos) hoja.texto(renglon, { tamano: 10, color: GRIS, ancho: anchoTexto });
+  if (cv.servired) {
+    hoja.aire(3);
+    hoja.texto(`${cv.servired.oficio} · ${cv.servired.tipo}`, { tamano: 11, color: VERDE, negrita: true, ancho: anchoTexto });
+  }
   hoja.y = Math.min(hoja.y, yFoto - 4);
 
   if (d.perfil.trim()) {
