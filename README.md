@@ -42,6 +42,10 @@ pnpm dev            # levanta el servidor en http://localhost:3000
 > lugar las que ya estaban en `public/uploads` (mismo nombre, misma URL).
 > Correrlo de nuevo no cambia nada.
 
+> **Deploy del enlace legible del perfil:** correr `prisma db push` antes de
+> levantar el build nuevo (agrega la tabla `PerfilEnlace`). Los enlaces se crean
+> solos al descargar cada CV; los viejos con id siguen andando.
+
 > **Avisos por correo:** con SMTP configurado, cada mensaje, los presupuestos y
 > las solicitudes del rubro salen en el momento. Si el aviso inmediato de un
 > mensaje falla, el crontab lo reintenta como recordatorio después de 12 horas

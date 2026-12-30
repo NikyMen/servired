@@ -414,6 +414,7 @@ model Professional {
   mercadoPago   MercadoPagoAccount?
   suscripciones Suscripcion[]
   contactosWhatsapp ContactoWhatsapp[]
+  enlace        PerfilEnlace?
 
   /// Nivel de beneficios del plan pago (0 Gratis, 1 Premium, 2 Premium Plus)
   /// y hasta cuándo vale. Copia de las suscripciones para que las búsquedas no
@@ -726,6 +727,15 @@ model Suscripcion {
 }
 
 /// Toque en «Escribir por WhatsApp» de un perfil: lo cuentan las métricas.
+/// Enlace legible del perfil público: /profesionales/<slug>. Va en su propia
+/// tabla para que el `db push` no toque Professional. Ver src/lib/perfil-enlace.ts.
+model PerfilEnlace {
+  slug           String       @id
+  professionalId String       @unique
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+}
+
 model ContactoWhatsapp {
   id             String       @id @default(cuid())
   professionalId String

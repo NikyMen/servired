@@ -25,6 +25,20 @@ export type CvParaPdf = {
   } | null;
 };
 
+/** Desde cuántos trabajos, y desde cuántas opiniones, se muestran en el CV: antes, un número bajo juega en contra. */
+export const MINIMO_CV = 5;
+
+/** Los renglones de «En ServiRed». La calificación y los trabajos no se nombran hasta llegar al mínimo. */
+export function datosServired(s: NonNullable<CvParaPdf["servired"]>): [string, string][] {
+  const datos: [string, string][] = [["Oficio o profesión", `${s.oficio} (${s.tipo.toLowerCase()} con identidad verificada)`]];
+  if (s.rubros.length) datos.push(["Rubros", s.rubros.join(", ")]);
+  if (s.calificacion && s.calificacion.opiniones >= MINIMO_CV) datos.push(["Calificación", `${s.calificacion.promedio.toFixed(1)} de 5 (${s.calificacion.opiniones} opiniones)`]);
+  if (s.trabajos >= MINIMO_CV) datos.push(["Trabajos terminados por ServiRed", String(s.trabajos)]);
+  if (s.muestras) datos.push(["Muestras de trabajos publicadas", String(s.muestras)]);
+  datos.push(["Perfil público", s.perfilUrl]);
+  return datos;
+}
+
 const A4 = { ancho: 595.28, alto: 841.89 };
 const MARGEN = 48;
 const ANCHO_UTIL = A4.ancho - MARGEN * 2;
@@ -219,14 +233,8 @@ async function dibujarCv(doc: PDFDocument, f: Fuentes, cv: CvParaPdf) {
   hoja.dato("Experiencia en supervisión o gerencia", d.supervision);
 
   if (cv.servired) {
-    const s = cv.servired;
     hoja.seccion("En ServiRed");
-    hoja.dato("Oficio o profesión", `${s.oficio} (${s.tipo.toLowerCase()} con identidad verificada)`);
-    if (s.rubros.length) hoja.dato("Rubros", s.rubros.join(", "));
-    hoja.dato("Calificación", s.calificacion ? `${s.calificacion.promedio.toFixed(1)} de 5 (${s.calificacion.opiniones} ${s.calificacion.opiniones === 1 ? "opinión" : "opiniones"})` : "Todavía sin calificaciones");
-    hoja.dato("Trabajos terminados por ServiRed", String(s.trabajos));
-    if (s.muestras) hoja.dato("Muestras de trabajos publicadas", String(s.muestras));
-    hoja.dato("Perfil público", s.perfilUrl);
+    for (const [etiqueta, valor] of datosServired(cv.servired)) hoja.dato(etiqueta, valor);
   }
 
   hoja.seccion("Formación académica");

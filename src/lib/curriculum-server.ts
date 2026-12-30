@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
 import { decryptKyc } from "@/lib/kyc";
 import { cvVacio, experienciaVacia, leerCv, rangoDeAnios, soloNumerosDni, type DatosCv } from "@/lib/curriculum";
+import { enlacePerfil } from "@/lib/perfil-enlace";
 import { ESTADOS_TRABAJO_TERMINADO } from "@/lib/trabajo";
 import { UPLOAD_URL } from "@/lib/uploads";
 import type { CvParaPdf } from "@/lib/cv-pdf";
@@ -170,7 +171,7 @@ export async function cvsParaPdf(userIds: string[]): Promise<(CvParaPdf & { user
           email: true, avatarUrl: true,
           professional: {
             select: {
-              id: true, headline: true, providerType: true, profileStatus: true, avatarUrl: true, rating: true, reviewsCount: true, yearsExperience: true,
+              id: true, name: true, headline: true, providerType: true, profileStatus: true, avatarUrl: true, rating: true, reviewsCount: true, yearsExperience: true,
               categoryLinks: { select: { category: { select: { name: true } } } },
               _count: { select: { bookings: { where: { status: { in: ESTADOS_TRABAJO_TERMINADO } } }, workSamples: true } },
             },
@@ -200,7 +201,7 @@ export async function cvsParaPdf(userIds: string[]): Promise<(CvParaPdf & { user
             calificacion: pro.reviewsCount > 0 ? { promedio: pro.rating, opiniones: pro.reviewsCount } : null,
             trabajos: pro._count.bookings,
             muestras: pro._count.workSamples,
-            perfilUrl: `${appUrl()}/profesionales/${pro.id}`,
+            perfilUrl: `${appUrl()}/profesionales/${await enlacePerfil(pro.id, pro.name)}`,
           }
         : null,
     };

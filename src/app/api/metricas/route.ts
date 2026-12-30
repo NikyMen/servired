@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { COOKIE_NAME } from "@/lib/auth";
 import { ubicarIp } from "@/lib/geoip";
 import { ipCliente } from "@/lib/intentos";
+import { idDePerfil } from "@/lib/perfil-enlace";
 import { prisma } from "@/lib/prisma";
 
 function clean(value: unknown, max = 200) {
@@ -15,9 +16,10 @@ function dispositivo(ua: string) {
   return "compu";
 }
 
-/** /profesionales/<id> → id; cualquier otra ruta → null. */
-function perfilDeRuta(path: string) {
-  return /^\/profesionales\/([A-Za-z0-9_-]+)\/?$/.exec(path)?.[1] ?? null;
+/** /profesionales/<id o enlace legible> → id; cualquier otra ruta → null. */
+async function perfilDeRuta(path: string) {
+  const valor = /^\/profesionales\/([A-Za-z0-9_-]+)\/?$/.exec(path)?.[1];
+  return valor ? idDePerfil(valor) : null;
 }
 
 export async function POST(req: NextRequest) {
@@ -62,7 +64,7 @@ export async function POST(req: NextRequest) {
   // rápido no cuentan dos veces la misma página.
   if (body.view === true) {
     const repetida = await prisma.pageView.findFirst({ where: { sessionId: session.id, path, createdAt: { gte: new Date(Date.now() - 10_000) } }, select: { id: true } });
-    if (!repetida) await prisma.pageView.create({ data: { sessionId: session.id, path, professionalId: perfilDeRuta(path) } });
+    if (!repetida) await prisma.pageView.create({ data: { sessionId: session.id, path, professionalId: await perfilDeRuta(path) } });
   }
 
   const term = clean(body.term, 120);

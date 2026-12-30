@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { aniosDeExperiencia, formatDate, formatMonthYear, rotuloAnios } from "@/lib/format";
+import { idDePerfil } from "@/lib/perfil-enlace";
 import { getSessionUser } from "@/lib/auth";
 import { Avatar, MatriculadoBadge, Rating, UrgenciasBadge, VerifiedBadge } from "@/components/ui";
 import { ContratarBox } from "@/components/ContratarBox";
@@ -54,7 +55,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
-  const { id } = await params;
+  const id = await idDePerfil((await params).id);
   const pro = await getPro(id);
   // Sin perfil público (o la vista previa del dueño) no se indexa.
   return pro ? { title: `${pro.name} — ${pro.headline}` } : { title: "Profesional", robots: { index: false, follow: false } };
@@ -65,7 +66,7 @@ export default async function ProfesionalPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const id = await idDePerfil((await params).id);
   const [publico, viewer] = await Promise.all([getPro(id), getSessionUser()]);
   const pro = publico ?? (viewer?.professionalId === id ? await getPro(id, true) : null);
   if (!pro) notFound();

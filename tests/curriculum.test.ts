@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { PASOS_CV, cvVacio, dniLegible, edad, experienciaVacia, leerCv, normalizarCv, periodoExperiencia, primerPasoIncompleto, rangoDeAnios, validarPaso, type DatosCv } from "../src/lib/curriculum";
-import { armarPdfCv, encabezadoCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
+import { armarPdfCv, datosServired, encabezadoCv, limpiarParaPdf, renglones } from "../src/lib/cv-pdf";
 import { ESTADOS_TRABAJO_TERMINADO } from "../src/lib/trabajo";
 
 const hoy = new Date("2026-12-10T12:00:00");
@@ -140,6 +140,17 @@ test("el PDF de varios CV tiene una hoja nueva por persona", async () => {
   const pdf = await armarPdfCv([{ ...base, datos: cvCompleto() }, { ...base, datos: { ...cvCompleto(), nombre: "Pedro" }, servired, adjunto: "mi-cv.pdf" }]);
   const leido = await PDFDocument.load(pdf);
   assert.equal(leido.getPageCount(), 2);
+});
+
+test("el CV nombra la calificación y los trabajos recién desde el quinto", () => {
+  const base = { oficio: "Contador", tipo: "Profesional", rubros: ["Contador"], calificacion: null, trabajos: 0, muestras: 0, perfilUrl: "https://servired.example/profesionales/x" };
+  const etiquetas = (s: Parameters<typeof datosServired>[0]) => datosServired(s).map(([etiqueta]) => etiqueta);
+  assert.deepEqual(etiquetas(base), ["Oficio o profesión", "Rubros", "Perfil público"]);
+  assert.ok(!etiquetas({ ...base, trabajos: 4 }).includes("Trabajos terminados por ServiRed"));
+  assert.deepEqual(datosServired({ ...base, trabajos: 5 })[2], ["Trabajos terminados por ServiRed", "5"]);
+  assert.deepEqual(etiquetas({ ...base, trabajos: 1, calificacion: { promedio: 5, opiniones: 1 } }), ["Oficio o profesión", "Rubros", "Perfil público"]);
+  assert.ok(!etiquetas({ ...base, trabajos: 9, calificacion: { promedio: 5, opiniones: 4 } }).includes("Calificación"));
+  assert.deepEqual(datosServired({ ...base, calificacion: { promedio: 4.8, opiniones: 5 } })[2], ["Calificación", "4.8 de 5 (5 opiniones)"]);
 });
 
 test("cuentan como terminados los trabajos que el oferente cerró, aunque no estén calificados", () => {
