@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { registerAction, type AuthState } from "@/app/(auth)/actions";
 import { FormError, PasswordField, SubmitButton } from "@/components/auth/fields";
+import { CorreoRepetido } from "@/components/auth/CorreoRepetido";
 import { LocalidadSelect } from "@/components/LocalidadSelect";
 import { MuestrasRegistroField } from "@/components/auth/MuestrasRegistroField";
 import { atarMuestrasRegistro } from "@/lib/muestras-registro";
@@ -13,6 +14,9 @@ const FIELD = "glass-field px-3.5 py-3 text-sm";
 export function RegisterForm({ next, providerType, localities }: { next?: string; providerType?: "profesional" | "oficio"; localities: { id: string; name: string; province: string }[] }) {
   const [state, formAction] = useActionState<AuthState, FormData>(registerAction, undefined);
   const values = state?.values ?? {};
+  // Controlados: así sobreviven a un error del servidor y se comparan mientras escribe.
+  const [email, setEmail] = useState("");
+  const [email2, setEmail2] = useState("");
   // Se registra para ofrecer: por tipo (oficio / profesional) o porque vuelve al panel pro.
   const paraOfrecer = Boolean(providerType || next?.startsWith("/pro"));
 
@@ -26,7 +30,8 @@ export function RegisterForm({ next, providerType, localities }: { next?: string
       <form key={JSON.stringify(state?.values ?? null)} action={formAction} onSubmit={(e) => { if (paraOfrecer) void atarMuestrasRegistro(String(new FormData(e.currentTarget).get("email") ?? "")); }} className="glass glass-solid mt-5 space-y-5 rounded-[1.5rem] p-5 sm:p-6">
         {next && <input type="hidden" name="next" value={next} />}
         <label className="block space-y-1.5 text-sm font-medium text-slate-700">Nombre y apellido<input name="name" required minLength={3} autoComplete="name" placeholder="María González" defaultValue={values.name} className={FIELD} /></label>
-        <label className="block space-y-1.5 text-sm font-medium text-slate-700">Email<input name="email" required type="email" autoComplete="email" placeholder="vos@email.com" defaultValue={values.email} className={FIELD} /></label>
+        <label className="block space-y-1.5 text-sm font-medium text-slate-700">Email<input name="email" required type="email" autoComplete="email" placeholder="vos@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD} /></label>
+        <CorreoRepetido name="email2" correo={email} value={email2} onChange={setEmail2} className={FIELD} labelClassName="block space-y-1.5 text-sm font-medium text-slate-700" />
         <PasswordField id="password" label="Contraseña" autoComplete="new-password" tone="cliente" hint="Mínimo 8 caracteres." />
         <div className="space-y-1.5">
           <LocalidadSelect localities={localities} defaultValue={values.localityId} className={FIELD} />

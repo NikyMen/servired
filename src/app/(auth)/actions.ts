@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createSession, destroySession, getSessionUser, hashPassword, verifyPassword } from "@/lib/auth";
+import { CORREOS_DISTINTOS, mismoCorreo } from "@/lib/correo";
 import { getTermsVersion } from "@/lib/site-text";
 import { resolverLocalidad } from "@/lib/localidades";
 import { issueEmailVerification } from "@/lib/email-verification";
@@ -90,6 +91,8 @@ export async function registerAction(_prev: AuthState, formData: FormData): Prom
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { error: "Ese email no parece válido.", field: "email", values };
   }
+  // Se pide dos veces: con un error de tipeo el código no llega nunca.
+  if (!mismoCorreo(email, String(formData.get("email2") ?? ""))) return { error: CORREOS_DISTINTOS, field: "email2", values };
   if (password.length < 8) {
     return { error: "La contraseña necesita al menos 8 caracteres.", field: "password", values };
   }
